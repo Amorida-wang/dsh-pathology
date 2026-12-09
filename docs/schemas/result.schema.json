@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh-pathology.local/schemas/result.schema.json",
+  "title": "Tool result",
+  "type": "object",
+  "required": ["schemaVersion", "ok", "tool", "artifacts", "metrics", "error"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "ok": { "type": "boolean" },
+    "tool": { "enum": ["segment", "measure", "qc", "evaluate", "report"] },
+    "startedAt": { "type": "string" },
+    "finishedAt": { "type": "string" },
+    "durationMs": { "type": "number", "minimum": 0 },
+    "params": { "type": "object" },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": { "type": ["string", "null"] },
+        "mask": { "type": ["string", "null"] }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string" },
+          "path": { "type": "string" },
+          "sha256": { "type": "string" }
+        }
+      }
+    },
+    "metrics": { "type": "object" },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "error": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    }
+  }
+}
