@@ -22,3 +22,9 @@ models/
 *.log
 data/images/
 data/masks/
+
+# local runtime state and envs
+.venv*/
+.dsh-home/
+.home/
+.tmp/

@@ -100,3 +100,15 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .card strong { font-size: 18px; }
 
 .report { font-size: 12px; color: var(--muted); white-space: pre-wrap; }
+/* rendered report (Markdown -> HTML) */
+.report { white-space: normal; }
+.report h1 { font-size: 15px; margin: 0 0 8px; color: var(--text); }
+.report h2 { font-size: 13px; margin: 14px 0 6px; color: var(--text); }
+.report h3 { font-size: 12px; margin: 10px 0 4px; color: var(--text); }
+.report p { margin: 6px 0; }
+.report ul { margin: 6px 0; padding-left: 18px; }
+.report li { margin: 3px 0; }
+.report table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+.report th, .report td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; font-size: 11px; }
+.report th { background: #10131a; color: var(--text); }
+.report code { background: #10131a; padding: 1px 4px; border-radius: 4px; font-size: 11px; }

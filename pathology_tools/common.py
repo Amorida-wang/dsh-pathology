@@ -266,8 +266,9 @@ class ToolRun:
         source: pathlib.Path | None = None,
     ) -> dict[str, str]:
         """登记产物；content 或 source 二选一。path 相对 --out-dir。"""
-        dest = (self.artifacts_dir / filename).resolve()
-        if not dest.is_relative_to(self.artifacts_dir):
+        base = self.artifacts_dir.resolve()
+        dest = (base / filename).resolve()
+        if not dest.is_relative_to(base):
             raise ParamError(f"artifact 文件名越界: {filename}")
         if content is not None:
             if isinstance(content, str):

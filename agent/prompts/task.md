@@ -52,3 +52,10 @@
 
 `agent/profile/cordis.patch.yml` 用于第二阶段把上述工具注册成 harness 原生插件；
 当前阶段先用 CLI 调用方式联调。
+
+## 写报告时
+
+1. 先读 `agent/skills/scientific-writing.md` 的规则：不编造证据、不隐藏不确定性、指标只能来自 `runs/` 里的 `result.json`；
+2. 用 `report.py` 产出 Markdown 报告；
+3. 需要网页版时运行 `python scripts/make_visual_report.py --run-dir runs/<sessionId>/<analysisId>`，
+   生成自包含 HTML（规则见 `agent/skills/README.md`）。

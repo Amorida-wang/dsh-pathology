@@ -16,6 +16,7 @@ const els = {
 
 let currentSample = null;
 let sessionId = null;
+let pollTimer = null;
 
 function log(message) {
   const item = document.createElement("li");
@@ -37,6 +38,16 @@ function loadImage(url) {
   });
 }
 
+function renderMetrics(metrics) {
+  if (!metrics) return;
+  if (metrics.dice !== undefined) els.dice.textContent = Number(metrics.dice).toFixed(4);
+  if (metrics.iou !== undefined) els.iou.textContent = Number(metrics.iou).toFixed(4);
+  if (metrics.nucleiCount !== undefined) els.count.textContent = metrics.nucleiCount;
+  if (metrics.foregroundRatio !== undefined) {
+    els.ratio.textContent = (Number(metrics.foregroundRatio) * 100).toFixed(2) + "%";
+  }
+}
+
 async function showSample(sample) {
   currentSample = sample;
   viewer.setMask(null);
@@ -49,6 +60,7 @@ async function showSample(sample) {
 
 async function loadSamples() {
   const response = await fetch("/api/samples");
+  if (!response.ok) throw new Error(`/api/samples ${response.status}`);
   const samples = await response.json();
   els.select.innerHTML = "";
   for (const sample of samples) {
@@ -60,31 +72,141 @@ async function loadSamples() {
   if (samples.length) await showSample(samples[0]);
 }
 
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+function escapeHtml(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function inline(text) {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`(.+?)`/g, "<code>$1</code>");
+}
+
+function renderMarkdown(markdown) {
+  const lines = escapeHtml(markdown).split(/\r?\n/);
+  const out = [];
+  let table = null;
+  let inList = false;
+  const closeTable = () => {
+    if (table) {
+      out.push("<table>" + table.join("") + "</table>");
+      table = null;
+    }
+  };
+  const closeList = () => {
+    if (inList) {
+      out.push("</ul>");
+      inList = false;
+    }
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      closeTable();
+      closeList();
+      continue;
+    }
+
+    if (line.startsWith("|") && line.endsWith("|")) {
+      const cells = line.slice(1, -1).split("|").map((cell) => cell.trim());
+      if (cells.every((cell) => /^:?-{2,}:?$/.test(cell))) continue;
+      if (!table) {
+        table = [];
+        table.push("<tr>" + cells.map((c) => `<th>${inline(c)}</th>`).join("") + "</tr>");
+      } else {
+        table.push("<tr>" + cells.map((c) => `<td>${inline(c)}</td>`).join("") + "</tr>");
+      }
+      continue;
+    }
+    closeTable();
+
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      closeList();
+      const level = heading[1].length;
+      out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      continue;
+    }
+
+    const item = line.match(/^[-*]\s+(.*)$/);
+    if (item) {
+      if (!inList) {
+        out.push("<ul>");
+        inList = true;
+      }
+      out.push(`<li>${inline(item[1])}</li>`);
+      continue;
+    }
+    closeList();
+    out.push(`<p>${inline(line)}</p>`);
+  }
+
+  closeTable();
+  closeList();
+  return out.join("\n");
+}
+
+async function loadReport(id) {
+  els.report.textContent = "加载报告…";
+  try {
+    const response = await fetch(`/api/artifacts/${id}/analysis-1/report/artifacts/report.md`);
+    if (!response.ok) {
+      els.report.textContent = "报告不存在（report.md 未生成）";
+      return;
+    }
+    els.report.innerHTML = renderMarkdown(await response.text());
+  } catch (error) {
+    els.report.textContent = "报告读取失败: " + error.message;
+  }
+}
+
+async function refreshSession() {
+  const response = await fetch(`/api/sessions/${sessionId}`);
+  const data = await response.json();
+  renderMetrics(data.metrics);
+  if (data.status === "completed") {
+    stopPolling();
+    setStatus("已完成", "done");
+    log("分析完成");
+    await loadReport(sessionId);
+  } else if (data.status === "failed") {
+    stopPolling();
+    setStatus("失败", "");
+    log("失败: " + (data.error || "未知错误"));
+    els.report.textContent = "运行失败：" + (data.error || "未知错误");
+  }
+}
+
 function subscribe(id) {
   const source = new EventSource(`/api/sessions/${id}/events`);
-  source.addEventListener("analysis/start", () => log("analysis-1 开始"));
   source.addEventListener("tool/call", (event) => {
     const data = JSON.parse(event.data);
     log(`调用 ${data.tool}`);
   });
   source.addEventListener("tool/result", (event) => {
     const data = JSON.parse(event.data);
-    log(`${data.tool} 完成 (${data.durationMs} ms)`);
-  });
-  source.addEventListener("assistant/text", (event) => {
-    const data = JSON.parse(event.data);
-    els.report.textContent = data.text;
+    const suffix = data.ok ? `${data.durationMs} ms` : "失败";
+    log(`${data.tool} 完成 (${suffix})`);
+    if (data.metrics) renderMetrics(data.metrics);
   });
   source.addEventListener("session/end", () => {
-    setStatus("已完成", "done");
-    log("会话结束");
+    refreshSession().catch(() => {});
     source.close();
   });
   source.onerror = () => source.close();
 }
 
 els.select.addEventListener("change", async () => {
-  const sample = (await (await fetch("/api/samples")).json()).find((s) => s.id === els.select.value);
+  const samples = await (await fetch("/api/samples")).json();
+  const sample = samples.find((s) => s.id === els.select.value);
   if (sample) await showSample(sample);
 });
 
@@ -102,17 +224,29 @@ els.mask.addEventListener("change", async () => {
 });
 
 els.run.addEventListener("click", async () => {
+  if (!currentSample) return;
+  stopPolling();
   setStatus("运行中", "running");
   els.log.innerHTML = "";
-  const response = await fetch("/api/task", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: els.prompt.value, sampleId: currentSample?.id }),
-  });
-  const data = await response.json();
-  sessionId = data.sessionId;
-  log(`会话 ${sessionId} 已创建 (${data.status})`);
-  subscribe(sessionId);
+  for (const key of ["dice", "iou", "count", "ratio"]) els[key].textContent = "—";
+  els.report.textContent = "分析中…";
+
+  try {
+    const response = await fetch("/api/task", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: els.prompt.value, sampleId: currentSample.id }),
+    });
+    if (!response.ok) throw new Error(`/api/task ${response.status}`);
+    const data = await response.json();
+    sessionId = data.sessionId;
+    log(`会话 ${sessionId} 已创建 (${data.status})`);
+    subscribe(sessionId);
+    pollTimer = setInterval(() => refreshSession().catch(() => {}), 1500);
+  } catch (error) {
+    setStatus("启动失败", "");
+    log("启动失败: " + error.message);
+  }
 });
 
 document.getElementById("zoom-in").onclick = () => viewer.zoom(1.2);
@@ -120,4 +254,9 @@ document.getElementById("zoom-out").onclick = () => viewer.zoom(0.8);
 document.getElementById("reset").onclick = () => viewer.fit();
 
 window.addEventListener("resize", () => viewer.resize());
-loadSamples().then(() => viewer.resize()).catch((error) => log("加载样本失败: " + error));
+loadSamples()
+  .then(() => viewer.resize())
+  .catch((error) => {
+    setStatus("后端未连接", "");
+    log("加载样本失败: " + error.message + "（请确认 uvicorn 已启动）");
+  });

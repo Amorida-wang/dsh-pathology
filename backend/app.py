@@ -1,21 +1,22 @@
 """FastAPI backend implementing docs/api-contract.md.
 
 Run with:
-    python -m pip install fastapi uvicorn
     python -m uvicorn backend.app:app --reload --port 8000
 """
 
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .session import RUNS, new_session_id, run_task
+from .pipeline import RUNS, SESSIONS, manifest, sample_by_id, start_session
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -30,28 +31,22 @@ app.add_middleware(
 )
 
 
-def manifest() -> dict:
-    path = DATA / "manifest.json"
-    if not path.is_file():
-        raise HTTPException(status_code=500, detail="data/manifest.json missing")
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def sample_by_id(sample_id: str) -> dict:
-    for sample in manifest().get("samples", []):
-        if sample["id"] == sample_id:
-            return sample
-    raise HTTPException(status_code=404, detail="SAMPLE_NOT_FOUND")
+@app.get("/api/health")
+def health() -> JSONResponse:
+    return JSONResponse({"status": "ok", "samples": len(manifest()["samples"])})
 
 
 @app.get("/api/samples")
 def list_samples() -> JSONResponse:
-    return JSONResponse(manifest().get("samples", []))
+    return JSONResponse(manifest()["samples"])
 
 
 @app.get("/api/samples/{sample_id}/image")
-def sample_image(sample_id: str, overlay: str | None = None) -> FileResponse:
-    sample = sample_by_id(sample_id)
+def sample_image(sample_id: str, overlay: Optional[str] = None) -> FileResponse:
+    try:
+        sample = sample_by_id(sample_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="SAMPLE_NOT_FOUND")
     key = "mask" if overlay == "mask" else "image"
     return FileResponse(DATA / sample[key])
 
@@ -61,46 +56,62 @@ def create_task(payload: dict) -> JSONResponse:
     prompt = (payload or {}).get("prompt", "").strip()
     if not prompt:
         raise HTTPException(status_code=400, detail="EMPTY_PROMPT")
-    session_id = payload.get("sessionId") or new_session_id()
-    try:
-        run_task(prompt, session_id)
-    except NotImplementedError:
-        # Skeleton behaviour: accept the task, report it as queued, do not run.
-        return JSONResponse({"sessionId": session_id, "status": "queued"}, status_code=202)
+    sample_id = payload.get("sampleId")
+    if not sample_id:
+        try:
+            golden = json.loads((DATA / "samples.golden.json").read_text(encoding="utf-8"))
+            sample_id = golden["ids"][0]
+        except Exception:  # noqa: BLE001 - fall back to the first manifest entry
+            sample_id = manifest()["samples"][0]["id"]
+    session_id = payload.get("sessionId") or "s-%d" % int(time.time() * 1000)
+    start_session(sample_id, session_id)
     return JSONResponse({"sessionId": session_id, "status": "running"}, status_code=202)
 
 
 @app.get("/api/sessions/{session_id}")
 def session_state(session_id: str) -> JSONResponse:
-    session_dir = RUNS / session_id
-    analyses = []
-    if session_dir.is_dir():
-        for analysis_dir in sorted(session_dir.iterdir()):
-            if not analysis_dir.is_dir():
-                continue
-            tools = [p.name for p in analysis_dir.iterdir() if p.is_dir()]
-            analyses.append({"id": analysis_dir.name, "status": "completed", "tools": tools})
-    return JSONResponse({"sessionId": session_id,
-                         "status": "completed" if analyses else "queued",
-                         "analyses": analyses})
+    session = SESSIONS.get(session_id)
+    if session is None:
+        return JSONResponse({"sessionId": session_id, "status": "unknown",
+                             "analyses": [], "metrics": {}})
+    return JSONResponse({
+        "sessionId": session_id,
+        "status": session.get("status"),
+        "sampleId": session.get("sampleId"),
+        "metrics": session.get("metrics", {}),
+        "error": session.get("error"),
+        "analyses": [{"id": session.get("analysisId", "analysis-1"),
+                      "status": session.get("status")}],
+        "events": session.get("events", []),
+    })
 
 
 @app.get("/api/sessions/{session_id}/events")
 def session_events(session_id: str) -> StreamingResponse:
     def stream():
-        yield "event: analysis/start\n"
-        yield f"data: {json.dumps({'sessionId': session_id, 'analysisId': 'analysis-1'})}\n\n"
-        yield "event: session/end\n"
-        yield f"data: {json.dumps({'sessionId': session_id, 'status': 'completed'})}\n\n"
+        sent = 0
+        while True:
+            session = SESSIONS.get(session_id)
+            if session is None:
+                break
+            events = session.get("events", [])
+            while sent < len(events):
+                item = events[sent]
+                yield "event: %s\ndata: %s\n\n" % (
+                    item["event"], json.dumps(item["data"], ensure_ascii=False))
+                sent += 1
+            if session.get("status") in ("completed", "failed"):
+                if sent >= len(events):
+                    break
+            time.sleep(0.4)
 
-    # TODO: forward real events from the DSH runtime instead of a placeholder.
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
 @app.get("/api/artifacts/{session_id}/{analysis_id}/{tool_name}/{path:path}")
 def artifact(session_id: str, analysis_id: str, tool_name: str, path: str) -> FileResponse:
-    target = (RUNS / session_id / analysis_id / tool_name / path).resolve()
     base = (RUNS / session_id / analysis_id / tool_name).resolve()
+    target = (base / path).resolve()
     if base not in target.parents or not target.is_file():
         raise HTTPException(status_code=404, detail="ARTIFACT_NOT_FOUND")
     return FileResponse(target)
