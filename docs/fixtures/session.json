@@ -1,0 +1,18 @@
+{
+  "sessionId": "verify",
+  "status": "completed",
+  "prompt": "对 golden 样本做 StarDist/SAM/Cellpose 分割、测量、质控并出报告",
+  "analyses": [
+    {
+      "id": "analysis-1",
+      "status": "completed",
+      "tools": [
+        "segment",
+        "measure",
+        "qc",
+        "evaluate",
+        "report"
+      ]
+    }
+  ]
+}

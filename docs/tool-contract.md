@@ -52,7 +52,7 @@ python pathology_tools/<tool>.py \
 
 规则：
 
-- `artifacts[].path` 相对 `--out-dir`；
+- `artifacts[].path` 相对 `--out-dir`，且必须以 `artifacts/` 开头（见 `result.schema.json` 的 `pattern`）；
 - `metrics` 字段按工具固定，见下表，不准改名；
 - 机器可校验版本见 `docs/schemas/result.schema.json`。
 

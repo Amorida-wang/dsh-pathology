@@ -1,0 +1,170 @@
+[
+  {
+    "id": "TCGA-2Z-A9J9-01A-01-TS1",
+    "image": "images/TCGA-2Z-A9J9-01A-01-TS1.png",
+    "mask": "masks/TCGA-2Z-A9J9-01A-01-TS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "e5f94a3654b8bb799c8dbee14fdaaa6491e430392e13f047c45f8a9f082a4f8a",
+      "mask": "0a39032f6af0b21486cec5faf5c0fd59fa84f4edbe6d99a8b8b29d0ddd6198d3"
+    }
+  },
+  {
+    "id": "TCGA-44-2665-01B-06-BS6",
+    "image": "images/TCGA-44-2665-01B-06-BS6.png",
+    "mask": "masks/TCGA-44-2665-01B-06-BS6_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "1c9a339528a9d16be3005b94110e59cd119227765a2a8728190816587329faff",
+      "mask": "4a1b61ff9ff46acda142041983bf87ea3f74ba6e602cf580cbf2c7c03aae5748"
+    }
+  },
+  {
+    "id": "TCGA-69-7764-01A-01-TS1",
+    "image": "images/TCGA-69-7764-01A-01-TS1.png",
+    "mask": "masks/TCGA-69-7764-01A-01-TS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "76c980930c5a9f5a50e08ad0cffc94dad856493b1ade6e241e4225ceb8cf1d86",
+      "mask": "d9e7137742acae8eed8ead5062f95db435112b8fbbddd5bad9b7b3bc183042b8"
+    }
+  },
+  {
+    "id": "TCGA-A6-6782-01A-01-BS1",
+    "image": "images/TCGA-A6-6782-01A-01-BS1.png",
+    "mask": "masks/TCGA-A6-6782-01A-01-BS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "ef3e3d412457cdfc0106cade002d16bd0d497c70c4ae259f9b2759305484034f",
+      "mask": "b304b034e8eb056e6cdcab707726b8de89d91627c891c5824426371b3c4ca3e3"
+    }
+  },
+  {
+    "id": "TCGA-AC-A2FO-01A-01-TS1",
+    "image": "images/TCGA-AC-A2FO-01A-01-TS1.png",
+    "mask": "masks/TCGA-AC-A2FO-01A-01-TS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "a088b3fdcfe9cd6b3fcad6216f67dedeb8b84ef36896dec27c8cbb4060bf6a92",
+      "mask": "2657f3482b07814ab4fce4252d2d9921f6171e00de0eb7f7b4f1b32a4b5d3081"
+    }
+  },
+  {
+    "id": "TCGA-AO-A0J2-01A-01-BSA",
+    "image": "images/TCGA-AO-A0J2-01A-01-BSA.png",
+    "mask": "masks/TCGA-AO-A0J2-01A-01-BSA_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "7bbb7f5a980bf5c23583f0d092e44fab2893d7820e9c3df3c129de96ccde1da0",
+      "mask": "a777a8148c3ad967f8f38df1a7309142cdeb9154fc2a1cbd1cf458f353486cb8"
+    }
+  },
+  {
+    "id": "TCGA-CU-A0YN-01A-02-BSB",
+    "image": "images/TCGA-CU-A0YN-01A-02-BSB.png",
+    "mask": "masks/TCGA-CU-A0YN-01A-02-BSB_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "55d3748624b7823563d0470e67f9cef197ac0dc8ca5223267e48f67bf3ae6d84",
+      "mask": "fc66d9ba21504c081d0b431911d3f36e6afea2d20599edc2a11b57beec7b1a53"
+    }
+  },
+  {
+    "id": "TCGA-EJ-A46H-01A-03-TSC",
+    "image": "images/TCGA-EJ-A46H-01A-03-TSC.png",
+    "mask": "masks/TCGA-EJ-A46H-01A-03-TSC_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "076db12f7043e8c0e904e11726ec60e235a6cf28ee4167a97d680ac830b7ef4f",
+      "mask": "882ac2e086638d28f356b6299acc42a74942a49f0a9cca443744621d3e9569ef"
+    }
+  },
+  {
+    "id": "TCGA-FG-A4MU-01B-01-TS1",
+    "image": "images/TCGA-FG-A4MU-01B-01-TS1.png",
+    "mask": "masks/TCGA-FG-A4MU-01B-01-TS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "a5ea193081b1d37955c9bec2cf0b6c58c5a736ae5edc958b9fbb885ef2f20450",
+      "mask": "9a141a9141f7c6c1da94e4aad3fa0d9e84cb53af49525131bb43ff01d36101e5"
+    }
+  },
+  {
+    "id": "TCGA-GL-6846-01A-01-BS1",
+    "image": "images/TCGA-GL-6846-01A-01-BS1.png",
+    "mask": "masks/TCGA-GL-6846-01A-01-BS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "53257d3013ff4206d2e9466e46fa29dfeb022f04cacbb053f166c9db3e51ee98",
+      "mask": "d1bb4581ed346082fa25fa8328bb7f26b0d37f5d67744d3b90abc05a35456663"
+    }
+  },
+  {
+    "id": "TCGA-HC-7209-01A-01-TS1",
+    "image": "images/TCGA-HC-7209-01A-01-TS1.png",
+    "mask": "masks/TCGA-HC-7209-01A-01-TS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "df6b2b0c6cc190f921a5d2b7191d9eff12d215705043c13b6c669ec3d0fbf0ff",
+      "mask": "849bc89bd10aa6013c6a60e30ced89a67b7b18d4fb9dbc8bb8be0ef9f07244a0"
+    }
+  },
+  {
+    "id": "TCGA-HT-8564-01Z-00-DX1",
+    "image": "images/TCGA-HT-8564-01Z-00-DX1.png",
+    "mask": "masks/TCGA-HT-8564-01Z-00-DX1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "4e8d9068ff25ff0e321d9d4302e1956c4fbc9abc792284d726a22b60055f42d7",
+      "mask": "cfc6cfcccb8a1c1b202905f424f8359bb70b091d6d28cec760104a5b0720e212"
+    }
+  },
+  {
+    "id": "TCGA-IZ-8196-01A-01-BS1",
+    "image": "images/TCGA-IZ-8196-01A-01-BS1.png",
+    "mask": "masks/TCGA-IZ-8196-01A-01-BS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "1d466239a683eaef75e790bb2f635c2bc1dde776caa262775d894a6e6defefed",
+      "mask": "86fa413214b9e466e6ed5c02c427d30391928315e7695c16c14bff4a743d7c16"
+    }
+  },
+  {
+    "id": "TCGA-ZF-A9R5-01A-01-TS1",
+    "image": "images/TCGA-ZF-A9R5-01A-01-TS1.png",
+    "mask": "masks/TCGA-ZF-A9R5-01A-01-TS1_mask.png",
+    "width": 1000,
+    "height": 1000,
+    "split": "test",
+    "sha256": {
+      "image": "abe60bb3be2133cc289f0cdc36523bb632bc39c81cf783d89417a5333b7a5e1a",
+      "mask": "6a9fcaf0ec9223125df5207f666eea7e7fdf859b485b9e8dfbc09d4616e46a95"
+    }
+  }
+]

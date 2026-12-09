@@ -86,7 +86,7 @@ GT 是**逐实例标注取并集后的二值掩膜**，因此：
 
 ## 校验要求
 
-`tests/smoke_test.py` 至少要检查：
+`tests/check_integration.py` 至少要检查：
 
 1. `manifest.json` 通过 `manifest.schema.json`；
 2. 14 条记录与 `data/XY配对清单.csv`（原始清单）一一对应；

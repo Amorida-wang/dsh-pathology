@@ -19,7 +19,7 @@
 { "prompt": "对 golden 样本做分割、测量、质控并出报告", "sessionId": null }
 
 // 202
-{ "sessionId": "calculator-…-001", "status": "queued" }
+{ "sessionId": "verify-…-001", "status": "queued" }
 ```
 
 `sessionId` 为空时由后端生成（UUID 或时间戳）。

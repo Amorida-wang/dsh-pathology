@@ -1,0 +1,3 @@
+# 第二阶段使用：把算法层工具注册为 DeepSeekHarness 原生插件。
+# 当前阶段 harness 直接通过 CLI 调用 pathology_tools/*.py，详见 prompts/task.md。
+plugins: []

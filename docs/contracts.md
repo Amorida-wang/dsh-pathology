@@ -30,7 +30,7 @@ manifest.json  ──►  pathology_tools  ──►  runs/<session>/.../result.
 1. 提 issue 或在群里说明要改哪个字段、为什么；
 2. **先改** `schemas/*.schema.json` 和对应的 `.md`；
 3. 再改实现；
-4. 更新 `tests/smoke_test.py` 的断言；
+4. 更新 `tests/check_integration.py` 与 `tests/test_contracts.py` 的断言；
 5. 提交信息里写 `contract: docs/xxx.md`。
 
 契约变更必须通知另外两人，因为它会同时影响三份代码。
