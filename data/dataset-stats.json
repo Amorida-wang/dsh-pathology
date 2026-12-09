@@ -1,0 +1,168 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-07T17:12:40+08:00",
+  "sampleCount": 14,
+  "totalForegroundPixels": 3019205,
+  "foregroundRatio": {
+    "mean": 0.215658,
+    "min": 0.102575,
+    "max": 0.301369,
+    "stdev": 0.050671
+  },
+  "samples": [
+    {
+      "id": "TCGA-2Z-A9J9-01A-01-TS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 226277,
+      "foregroundRatio": 0.226277,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-44-2665-01B-06-BS6",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 301369,
+      "foregroundRatio": 0.301369,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-69-7764-01A-01-TS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 223786,
+      "foregroundRatio": 0.223786,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-A6-6782-01A-01-BS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 163057,
+      "foregroundRatio": 0.163057,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-AC-A2FO-01A-01-TS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 273863,
+      "foregroundRatio": 0.273863,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-AO-A0J2-01A-01-BSA",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 243617,
+      "foregroundRatio": 0.243617,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-CU-A0YN-01A-02-BSB",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 253103,
+      "foregroundRatio": 0.253103,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-EJ-A46H-01A-03-TSC",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 167728,
+      "foregroundRatio": 0.167728,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-FG-A4MU-01B-01-TS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 244821,
+      "foregroundRatio": 0.244821,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-GL-6846-01A-01-BS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 212261,
+      "foregroundRatio": 0.212261,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-HC-7209-01A-01-TS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 156575,
+      "foregroundRatio": 0.156575,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-HT-8564-01Z-00-DX1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 102575,
+      "foregroundRatio": 0.102575,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-IZ-8196-01A-01-BS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 240358,
+      "foregroundRatio": 0.240358,
+      "distinctValues": [
+        0,
+        255
+      ]
+    },
+    {
+      "id": "TCGA-ZF-A9R5-01A-01-TS1",
+      "width": 1000,
+      "height": 1000,
+      "foregroundPixels": 209815,
+      "foregroundRatio": 0.209815,
+      "distinctValues": [
+        0,
+        255
+      ]
+    }
+  ]
+}
