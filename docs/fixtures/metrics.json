@@ -1,0 +1,13 @@
+{
+  "sampleId": "TCGA-2Z-A9J9-01A-01-TS1",
+  "generatedAt": "2026-12-07T17:12:52+08:00",
+  "metrics": {
+    "dice": 0.8045,
+    "iou": 0.6729,
+    "precision": 0.842,
+    "recall": 0.7695,
+    "nucleiCount": 571,
+    "foregroundRatio": 0.226277
+  },
+  "note": "示例数值，仅用于前端渲染；真实结果由 evaluate.py / measure.py 产生。"
+}

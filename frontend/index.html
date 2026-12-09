@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>病理细胞核分析 Agent</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>病理细胞核分析 Agent</h1>
+    </div>
+    <div class="status" id="status">未开始</div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel controls">
+      <h2>任务</h2>
+      <label class="field">
+        <span>样本</span>
+        <select id="sample-select"></select>
+      </label>
+
+      <label class="field">
+        <span>指令</span>
+        <textarea id="prompt" rows="4">对当前样本做细胞核分割、实例测量与质控，给出 Dice/IoU 并生成报告。</textarea>
+      </label>
+
+      <button id="run" class="primary">运行 Agent</button>
+
+      <h2>执行过程</h2>
+      <ul id="log" class="log"></ul>
+    </aside>
+
+    <section class="panel viewer-panel">
+      <div class="viewer-toolbar">
+        <label><input type="checkbox" id="toggle-mask" /> 显示 GT 掩膜</label>
+        <button id="zoom-in" type="button">放大</button>
+        <button id="zoom-out" type="button">缩小</button>
+        <button id="reset" type="button">重置</button>
+        <span class="hint">滚轮缩放 · 拖拽平移</span>
+      </div>
+      <canvas id="viewer"></canvas>
+    </section>
+
+    <aside class="panel metrics">
+      <h2>指标</h2>
+      <div class="cards">
+        <div class="card"><span class="label">Dice</span><strong id="m-dice">—</strong></div>
+        <div class="card"><span class="label">IoU</span><strong id="m-iou">—</strong></div>
+        <div class="card"><span class="label">细胞核数</span><strong id="m-count">—</strong></div>
+        <div class="card"><span class="label">前景占比</span><strong id="m-ratio">—</strong></div>
+      </div>
+      <h2>报告</h2>
+      <div id="report" class="report">运行后在这里显示报告。</div>
+    </aside>
+  </main>
+
+  <script src="./viewer.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

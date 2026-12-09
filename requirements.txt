@@ -1,0 +1,8 @@
+# Algorithm layer dependencies (algorithm owner may extend)
+pillow>=10
+# Optional, for the StarDist backend:
+# numpy
+# scipy
+# scikit-image
+# stardist
+# tensorflow

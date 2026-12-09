@@ -1,0 +1,60 @@
+{
+  "images": [
+    {
+      "name": "TCGA-FG-A4MU-01B-01-TS1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-44-2665-01B-06-BS6.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-2Z-A9J9-01A-01-TS1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-ZF-A9R5-01A-01-TS1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-69-7764-01A-01-TS1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-A6-6782-01A-01-BS1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-HT-8564-01Z-00-DX1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-IZ-8196-01A-01-BS1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-AO-A0J2-01A-01-BSA.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-CU-A0YN-01A-02-BSB.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-AC-A2FO-01A-01-TS1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-EJ-A46H-01A-03-TSC.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-HC-7209-01A-01-TS1.png",
+      "split": "test"
+    },
+    {
+      "name": "TCGA-GL-6846-01A-01-BS1.png",
+      "split": "test"
+    }
+  ]
+}
