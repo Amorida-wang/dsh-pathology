@@ -56,6 +56,31 @@ def main() -> None:
     a.mkdir(parents=True, exist_ok=True)
     gt = ROOT / "data/masks/TCGA-2Z-A9J9-01A-01-TS1_mask.png"
 
+    # 数据契约要求：runs/<session>/<analysis>/analysis.json 记录任务原文、样本、
+    # 工具顺序与状态。可视化脚本也依赖 sampleId 字段，故两者都写。
+    sample_id = "TCGA-2Z-A9J9-01A-01-TS1"
+    tools = [
+        "segment(stardist)", "segment(sam)",
+        *([] if args.no_third else ["segment(cellpose)"]),
+        "evaluate(vs gt) x3", "evaluate(sam vs stardist)",
+        *([] if args.no_third else ["evaluate(cellpose vs sota/our)"]),
+        "measure", "qc", "comparison figure", "report",
+    ]
+    analysis = {
+        "sessionId": base.name,
+        "analysisId": "analysis-1",
+        "task": "用官方 MoNuSeg 学生数据包验证算法层：StarDist 产生 SOTA 结果，"
+                "SAM 产生 Our 结果并对比，Cellpose 作为第三方法",
+        "sampleId": sample_id,
+        "sampleIds": [sample_id],
+        "orchestrator": "DeepSeekHarness",
+        "tools": tools,
+        "status": "running",
+    }
+    (a / "analysis.json").write_text(
+        json.dumps(analysis, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
     def seg(method: str, out: pathlib.Path, py: pathlib.Path, *params: str) -> None:
         ready = (
             (out / "result.json").is_file()
@@ -149,6 +174,10 @@ def main() -> None:
     # 8) 校验
     for t in ("test_contracts.py", "check_integration.py"):
         run([MAIN_PY, ROOT / "tests" / t], f"校验 {t}")
+    analysis["status"] = "completed"
+    (a / "analysis.json").write_text(
+        json.dumps(analysis, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(f"\n完成：{a}")
 
 
