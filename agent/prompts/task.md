@@ -60,6 +60,9 @@
 
 ## 完成后
 
-- 用一句话总结指标（Dice、IoU、细胞核数）
-- 注明 GT 是二值并集，只能算前景级指标
+- **数字以命令输出的 `metrics` 为准**：单方法时是 `dice/iou/nucleiCount`，
+  多方法时在 `metrics.methods` 里按方法分组（如 `methods.stardist.dice`）
+- **不要**用 `Get-Content` 批量打印多个 `result.json`——实测会触发 shell 超时，
+  白等好几分钟；确需查看只读一个文件
+- 用一句话总结指标，并注明 GT 是二值并集、只能算前景级指标
 - **只执行必要的命令**；失败如实报告，不要尝试修环境

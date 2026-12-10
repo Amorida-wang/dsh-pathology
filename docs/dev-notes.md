@@ -213,3 +213,12 @@ Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
 
 `--detach` + `--wait` 用单方法实测：worker 13 秒完成，wait 逐条打印
 segment/evaluate/qc/measure/report 并返回 completed。
+## 补充：8 分钟会话的时间去哪了（12-10 21:13 那次）
+
+- 三种分割 + 评价/测量/报告：134 秒
+- 两次 `--wait` 轮询：135 秒（正常）
+- **一条 `Get-Content` 批量打印 10 个结果文件：304 秒**（撞 shell 超时后被中止）
+
+根因：`--wait` 当时只返回 `qcPassed`，agent 为了拿 Dice 才去读文件。
+现在 `collect_summary()` 会汇总单方法/多方法两种目录布局，
+`--wait` 输出直接带 `metrics.methods`，任务书也禁止批量 Get-Content。
