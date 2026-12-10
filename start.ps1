@@ -25,15 +25,54 @@ if (-not $env:DEEPSEEK_API_KEY) {
 $python = Join-Path $root ".venv-stardist\Scripts\python.exe"
 if (-not (Test-Path $python)) {
     Write-Host "missing .venv-stardist - see docs/dev-notes.md for setup" -ForegroundColor Red
+    Read-Host "press Enter to close"
     exit 1
 }
 
-Set-Location $root
+function Test-AppHealth([int]$port) {
+    try {
+        $r = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/health" -TimeoutSec 2
+        return ($r.status -eq "ok")
+    } catch {
+        return $false
+    }
+}
 
-# open the browser a few seconds after uvicorn starts
-Start-Job -ScriptBlock {
-    Start-Sleep -Seconds 5
+function Test-PortBusy([int]$port) {
+    try {
+        return (Test-NetConnection -ComputerName "127.0.0.1" -Port $port -InformationLevel Quiet -WarningAction SilentlyContinue)
+    } catch {
+        return $false
+    }
+}
+
+# already running? just open the browser and exit
+if (Test-AppHealth 8000) {
+    Write-Host "server already running at http://127.0.0.1:8000"
     Start-Process "http://127.0.0.1:8000"
-} | Out-Null
+    exit 0
+}
 
-& $python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+# pick the first free port from 8000 to 8009
+$port = 8000
+while ($port -lt 8010 -and (Test-PortBusy $port)) { $port++ }
+if ($port -ge 8010) {
+    Write-Host "ports 8000-8009 are all busy" -ForegroundColor Red
+    Read-Host "press Enter to close"
+    exit 1
+}
+if ($port -ne 8000) {
+    Write-Host "port 8000 is busy, using $port instead" -ForegroundColor Yellow
+}
+
+$url = "http://127.0.0.1:$port"
+Write-Host "starting at $url" -ForegroundColor Green
+
+Start-Job -ScriptBlock {
+    param($target)
+    Start-Sleep -Seconds 5
+    Start-Process $target
+} -ArgumentList $url | Out-Null
+
+Set-Location $root
+& $python -m uvicorn backend.app:app --host 127.0.0.1 --port $port
