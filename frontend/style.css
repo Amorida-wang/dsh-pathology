@@ -41,11 +41,21 @@ body {
 
 .layout {
   display: grid;
-  grid-template-columns: 300px 1fr 280px;
-  gap: 12px;
+  grid-template-columns: var(--left, 320px) 8px minmax(240px, 1fr) 8px var(--right, 300px);
+  gap: 0;
   padding: 12px;
   height: calc(100vh - 58px);
 }
+
+.panel { margin: 0 6px; }
+
+.resizer {
+  cursor: col-resize;
+  border-radius: 4px;
+  background: transparent;
+}
+.resizer:hover { background: var(--line); }
+body.resizing { user-select: none; cursor: col-resize; }
 
 .panel {
   background: var(--panel);

@@ -294,3 +294,39 @@ loadSamples()
     setStatus("后端未连接", "");
     log("加载样本失败: " + error.message + "（请确认 uvicorn 已启动）");
   });
+
+// --- draggable column widths -------------------------------------------------
+const layoutEl = document.querySelector(".layout");
+const savedLayout = JSON.parse(localStorage.getItem("dsh-layout") || "{}");
+if (savedLayout.left) layoutEl.style.setProperty("--left", savedLayout.left + "px");
+if (savedLayout.right) layoutEl.style.setProperty("--right", savedLayout.right + "px");
+
+document.querySelectorAll(".resizer").forEach((handle) => {
+  handle.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    const side = handle.dataset.side;
+    const startX = event.clientX;
+    const panel = document.getElementById(side === "left" ? "panel-left" : "panel-right");
+    const startWidth = panel.getBoundingClientRect().width;
+    document.body.classList.add("resizing");
+
+    const onMove = (moveEvent) => {
+      const delta = moveEvent.clientX - startX;
+      const raw = side === "left" ? startWidth + delta : startWidth - delta;
+      const width = Math.max(220, Math.min(raw, window.innerWidth - 460));
+      layoutEl.style.setProperty(side === "left" ? "--left" : "--right", width + "px");
+      viewer.resize();
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.classList.remove("resizing");
+      localStorage.setItem("dsh-layout", JSON.stringify({
+        left: Math.round(document.getElementById("panel-left").getBoundingClientRect().width),
+        right: Math.round(document.getElementById("panel-right").getBoundingClientRect().width),
+      }));
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  });
+});
