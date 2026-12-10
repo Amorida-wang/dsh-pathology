@@ -111,6 +111,42 @@ def collect_metrics(session_id: str) -> dict:
     return metrics
 
 
+def write_agent_notes(session_id: str) -> Optional[Path]:
+    """Ask the agent to summarise the run into ``analysis-1/agent-notes.md``."""
+    analysis = RUNS / session_id / "analysis-1"
+    if not analysis.is_dir():
+        return None
+    python = agent_python()
+    if python is None:
+        return None
+    argv_prefix, extra_env = agent_launch(python)
+    env = {
+        **os.environ, **extra_env,
+        "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1",
+        "DSH_HOME": os.environ.get("DSH_AGENT_HOME") or str(ROOT / ".dsh-home"),
+    }
+    try:
+        subprocess.run(
+            [*argv_prefix, str(ROOT / "scripts" / "agent_report.py"),
+             "--run-dir", str(analysis), "--session-id", f"{session_id}-notes"],
+            cwd=str(ROOT), env=env, capture_output=True, timeout=240,
+            encoding="utf-8", errors="replace",
+        )
+    except Exception:  # noqa: BLE001 - notes are best-effort
+        return None
+    notes = analysis / "agent-notes.md"
+    if not notes.is_file():
+        return None
+    try:
+        emit(session_id, "agent/notes", {
+            "sessionId": session_id,
+            "text": notes.read_text(encoding="utf-8", errors="replace"),
+        })
+    except Exception:  # noqa: BLE001
+        pass
+    return notes
+
+
 def _build_task(session_id: str, prompt: str, sample_id: str = "") -> str:
     task_file_text = TASK_FILE.read_text(encoding="utf-8") if TASK_FILE.is_file() else ""
     header = "\n".join([
@@ -238,6 +274,7 @@ def _run(session_id: str, prompt: str, sample_id: str = "") -> None:
         return
 
     metrics = collect_metrics(session_id)
+    notes = write_agent_notes(session_id)
     report = RUNS / session_id / "analysis-1" / "report" / "artifacts" / "report.md"
     session.update({
         "status": "completed" if proc.returncode == 0 else "failed",
@@ -245,6 +282,7 @@ def _run(session_id: str, prompt: str, sample_id: str = "") -> None:
         "metrics": metrics,
         "returnCode": proc.returncode,
         "reportPath": str(report) if report.is_file() else None,
+        "notesPath": str(notes) if notes else None,
         "error": None if proc.returncode == 0 else f"agent 退出码 {proc.returncode}",
     })
     emit(session_id, "agent/text", {"sessionId": session_id, "text": output_text[-4000:]})

@@ -1,14 +1,11 @@
-"""Ask the DSH agent to write the opening section of an analysis report.
+"""Ask the DSH agent to write the analysis section of a run report.
 
-Reads the metrics of one analysis run, hands the *facts only* to the agent, and
-stores the prose it returns as ``agent-notes.md`` next to the tool outputs.
+Reads one analysis directory (single-method or comparison layout), hands the
+*facts only* to the agent, and stores the prose as ``agent-notes.md`` next to
+the tool outputs.
 
 Usage:
     python scripts/agent_report.py --run-dir runs/<session>/analysis-1
-
-Environment:
-    DEEPSEEK_API_KEY   required
-    DSH_MODEL          optional, default deepseek-flash
 """
 
 from __future__ import annotations
@@ -22,40 +19,73 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-INSTRUCTION = """你是病理图像分析助手，正在为一次真实运行撰写报告的**开头段**。
+INSTRUCTION = """你是病理图像分析助手，正在为一次真实运行撰写报告的**分析段落**。
 
-下面 JSON 是本次分析的全部可用事实（样本、分割参数、指标、质控、测量）：
+下面 JSON 是本次分析的全部可用事实（样本、各方法的参数与指标、质控）：
 
 <<<FACTS>>>
 
-请写一段 120–200 字的中文正文，要求：
+请写一段 150–220 字的中文正文，要求：
 
-1. 开门见山：第一句就说出**这张图是什么、做了什么、结果如何**，不要写“随着医学发展”这类空话；
-2. 必须点出本例的特点：样本 id 与尺寸、分割方法与阈值、细胞核数量、Dice 与 IoU；
-3. 至少给出一句基于数据的解读，例如精确率与召回率的高低关系说明了什么、
-   面积分布是否合理、质控项是否有异常；
-4. 必须提醒：GT 是逐实例标注取并集后的二值掩膜，因此以上只是前景级指标，
+1. 开门见山：第一句说清**这张图是什么、跑了哪些方法、结果如何**；
+2. 若有多个方法，必须做对比：谁的 Dice/IoU 更高、谁的召回更高，并给出
+   一句可能的原因（例如更激进的提示点会导致召回高、精度低）；
+3. 必须点出具体数字（Dice、IoU、细胞核数），只能使用 JSON 里出现过的数字；
+4. 必须提醒：GT 是逐实例标注取并集后的二值掩膜，因此只是前景级指标，
    不能据此评价实例级 AJI/PQ；
-5. 只能使用 JSON 中出现过的数字，不得编造任何新数据。
+5. 不要写“随着医学发展”这类空话，不要标题、不要表格。
 
-输出格式：只输出正文 Markdown 段落本身（可含一到两个加粗词），
-不要标题、不要表格、不要“以下是……”之类的前后缀。"""
+输出格式：只输出正文 Markdown 段落本身（可含一到两个加粗词）。"""
 
 
 def load(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
 
 
 def collect(run_dir: Path) -> dict:
-    segment = load(run_dir / "segment" / "result.json")
-    evaluate = load(run_dir / "evaluate" / "result.json")
-    qc = load(run_dir / "qc" / "result.json")
-    measure = load(run_dir / "measure" / "result.json")
     analysis = load(run_dir / "analysis.json")
-
-    sample_id = analysis.get("sampleId") or segment.get("input", {}).get("image")
     manifest = load(ROOT / "data" / "manifest.json")
-    sample = next((s for s in manifest.get("samples", []) if s["id"] == sample_id), {})
+
+    methods: dict = {}
+    for seg_path in sorted(run_dir.glob("segment-*/result.json")):
+        name = seg_path.parent.name[len("segment-"):]
+        methods[name] = {
+            "segment": load(seg_path),
+            "evaluate": load(run_dir / f"evaluate-{name}" / "result.json"),
+            "measure": load(run_dir / f"measure-{name}" / "result.json"),
+        }
+    if not methods and (run_dir / "segment" / "result.json").is_file():
+        methods["default"] = {
+            "segment": load(run_dir / "segment" / "result.json"),
+            "evaluate": load(run_dir / "evaluate" / "result.json"),
+            "measure": load(run_dir / "measure" / "result.json"),
+        }
+    if not methods:
+        for seg_path in sorted(run_dir.glob("*/result.json")):
+            data = load(seg_path)
+            if data.get("tool") == "segment":
+                methods[seg_path.parent.name] = {"segment": data, "evaluate": {}, "measure": {}}
+                break
+
+    first = next(iter(methods.values()), {})
+    first_segment = first.get("segment", {})
+    sample_id = analysis.get("sampleId") or (first_segment.get("input") or {}).get("image")
+    sample = next((item for item in manifest.get("samples", []) if item["id"] == sample_id), {})
+
+    facts_methods = {}
+    for name, payload in methods.items():
+        segment = payload.get("segment") or {}
+        facts_methods[name] = {
+            "params": (segment.get("params") or {}).get("resolvedMethod") or segment.get("params") or {},
+            "segment": segment.get("metrics") or {},
+            "evaluate": (payload.get("evaluate") or {}).get("metrics") or {},
+            "measure": (payload.get("measure") or {}).get("metrics") or {},
+        }
 
     return {
         "sample": {
@@ -64,13 +94,8 @@ def collect(run_dir: Path) -> dict:
             "height": sample.get("height"),
             "dataset": manifest.get("dataset"),
         },
-        "segment": {
-            "params": segment.get("params", {}),
-            "metrics": segment.get("metrics", {}),
-        },
-        "evaluate": evaluate.get("metrics", {}),
-        "qc": qc.get("metrics", {}),
-        "measure": measure.get("metrics", {}),
+        "methods": facts_methods,
+        "qc": (load(run_dir / "qc" / "result.json").get("metrics") or {}),
     }
 
 
@@ -91,10 +116,24 @@ def main() -> int:
         return 2
 
     facts = collect(run_dir)
-    prompt = INSTRUCTION.replace("<<<FACTS>>>",
-                                 json.dumps(facts, ensure_ascii=False, indent=2))
+    if not facts["methods"]:
+        print("no tool results found in run dir", file=sys.stderr)
+        return 3
+
+    prompt = INSTRUCTION.replace("<<<FACTS>>>", json.dumps(facts, ensure_ascii=False, indent=2))
+
+    # The packaged runtime unpacks native modules into $HOME/.cache; keep that
+    # project-local so the run stays self-contained.
+    home = Path(os.environ.get("DSH_RUN_HOME") or (ROOT / ".home"))
+    home.mkdir(parents=True, exist_ok=True)
+    os.environ["USERPROFILE"] = str(home)
+    os.environ["HOME"] = str(home)
+    os.environ["XDG_CACHE_HOME"] = str(home / ".cache")
+    os.environ["DSH_HOME"] = os.environ.get("DSH_AGENT_HOME") or str(ROOT / ".dsh-home")
 
     from deepseek_harness import DeepSeekHarness
+
+    os.environ.pop("PYTHONPATH", None)
 
     session_id = args.session_id or f"report-{run_dir.parent.name}"
     with DeepSeekHarness(
@@ -120,6 +159,7 @@ def main() -> int:
         "sessionId": session_id,
         "finishReason": result.finish_reason,
         "source": "agent/run via DSH SDK",
+        "methods": sorted(facts["methods"]),
     }
     (run_dir / "agent-notes.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

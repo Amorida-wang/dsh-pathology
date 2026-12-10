@@ -155,6 +155,17 @@ function renderMarkdown(markdown) {
   return out.join("\n");
 }
 
+async function loadNotes(id) {
+  try {
+    const response = await fetch(`/api/sessions/${id}/notes`);
+    if (!response.ok) return "";
+    const data = await response.json();
+    return data.notes || "";
+  } catch (error) {
+    return "";
+  }
+}
+
 async function loadReport(id) {
   els.report.textContent = "加载报告…";
   try {
@@ -163,7 +174,12 @@ async function loadReport(id) {
       els.report.textContent = "报告不存在（report.md 未生成）";
       return;
     }
-    els.report.innerHTML = renderMarkdown(await response.text());
+    const reportText = await response.text();
+    const notes = await loadNotes(id);
+    const combined = notes
+      ? `## 分析（由 agent 撰写）\n\n${notes}\n\n---\n\n${reportText}`
+      : reportText;
+    els.report.innerHTML = renderMarkdown(combined);
     return true;
   } catch (error) {
     els.report.textContent = "报告读取失败: " + error.message;

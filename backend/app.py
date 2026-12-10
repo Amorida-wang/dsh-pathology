@@ -135,6 +135,7 @@ def session_state(session_id: str) -> JSONResponse:
         "metrics": session.get("metrics", {}),
         "error": session.get("error"),
         "reportPath": session.get("reportPath"),
+        "notesPath": session.get("notesPath"),
         "analyses": [{"id": session.get("analysisId", "analysis-1"),
                       "status": session.get("status")}],
         "events": session.get("events", []),
@@ -160,6 +161,14 @@ def session_events(session_id: str) -> StreamingResponse:
             time.sleep(0.4)
 
     return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@app.get("/api/sessions/{session_id}/notes")
+def session_notes(session_id: str) -> JSONResponse:
+    path = RUNS / session_id / "analysis-1" / "agent-notes.md"
+    if not path.is_file():
+        return JSONResponse({"notes": None})
+    return JSONResponse({"notes": path.read_text(encoding="utf-8", errors="replace")})
 
 
 @app.get("/api/artifacts/{session_id}/{analysis_id}/{tool_name}/{path:path}")
