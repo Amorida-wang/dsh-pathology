@@ -12,6 +12,7 @@ Run with:
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 from typing import Optional
@@ -27,6 +28,22 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 FRONTEND = ROOT / "frontend"
 RUNS = ROOT / "runs"
+
+
+def _load_dotenv() -> None:
+    """Load ``<repo>/.env`` without overriding an already exported variable."""
+    path = ROOT / ".env"
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
 
 app = FastAPI(title="DSH Pathology Agent", version="0.2.0")
 app.add_middleware(
@@ -84,6 +101,10 @@ def create_task(payload: dict) -> JSONResponse:
     if not prompt:
         raise HTTPException(status_code=400, detail="EMPTY_PROMPT")
     mode = (payload or {}).get("mode") or "agent"
+    fallback = False
+    if mode == "agent" and not os.environ.get("DEEPSEEK_API_KEY"):
+        mode = "fast"
+        fallback = True
     sample_id = payload.get("sampleId")
     if not sample_id:
         try:
@@ -97,7 +118,7 @@ def create_task(payload: dict) -> JSONResponse:
         pipeline.start_session(sample_id, session_id)
     else:
         agent_runner.start_agent_session(session_id, prompt, str(sample_id))
-    return JSONResponse({"sessionId": session_id, "status": "running", "mode": mode},
+    return JSONResponse({"sessionId": session_id, "status": "running", "mode": mode, "fallback": fallback},
                         status_code=202)
 
 

@@ -254,6 +254,10 @@ els.run.addEventListener("click", async () => {
     if (!response.ok) throw new Error(`/api/task ${response.status}`);
     const data = await response.json();
     sessionId = data.sessionId;
+    if (data.fallback) {
+      setStatus("快速模式", "running");
+      log("未配置 DEEPSEEK_API_KEY，已使用快速模式（无模型参与）");
+    }
     log(`会话 ${sessionId} 已创建 (${data.status})`);
     subscribe(sessionId);
     pollTimer = setInterval(() => refreshSession().catch(() => {}), 1500);

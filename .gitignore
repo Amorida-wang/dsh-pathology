@@ -31,3 +31,5 @@ data/masks/
 
 Microsoft/
 
+
+!.env.example

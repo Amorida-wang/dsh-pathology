@@ -47,7 +47,7 @@ def agent_python() -> Optional[Path]:
     with the venv's site-packages on ``PYTHONPATH``.
     """
     candidates = []
-    configured = os.environ.get("DSH_AGENT_PYTHON")
+    configured = os.environ.get("AGENT_PYTHON") or os.environ.get("DSH_AGENT_PYTHON")
     if configured:
         candidates.append(Path(configured))
     candidates += [

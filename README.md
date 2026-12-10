@@ -39,6 +39,24 @@ dsh-pathology/
 - 解释器分工：StarDist 用 `.venv/Scripts/python.exe`（numpy 1.26.4 + TensorFlow 2.15）；
   SAM / Cellpose 用主环境 `python`（numpy 2.2.6）。产物结构一致，交互层无感。
 
+## 启动 Web 应用（推荐）
+
+```powershell
+# 1. 配置（只需一次）：复制 .env.example 为 .env，填入 DEEPSEEK_API_KEY
+#    .env 已被 gitignore，不会进入仓库
+copy .env.example .env
+
+# 2. 启动：双击 start.cmd，或
+.\start.cmd
+```
+
+浏览器打开 <http://127.0.0.1:8000>，选样本 → 运行。
+
+- 有 `DEEPSEEK_API_KEY`：走 **agent 模式**（模型决定调哪些工具，约 30–60 秒）
+- 没有 key：自动回落到 **fast 模式**（固定流水线，约 20–30 秒），页面会提示
+
+`start.cmd` 会读取 `.env`，并自动使用 `.venv-stardist` 解释器。
+
 ## 快速开始
 
 ```bash
