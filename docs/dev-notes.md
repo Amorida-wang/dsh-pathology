@@ -139,3 +139,37 @@ agent 的任务书已改成：先检查 SAM 权重和依赖，齐全就跑这一
 ## 启动体验
 
 `start.cmd` 现在会在服务起来 5 秒后**自动打开浏览器**。
+---
+
+# 三方法对比（12-10 傍晚）
+
+## Cellpose 接入
+
+- 权重：`models/cellpose/cpsam`（1.18 GB）
+- 包：`cellpose==4.2.1`，装在 `.venv-stardist`
+- **依赖澄清**：PyPI 上 cellpose 的声明是 `numpy>=1.20`，**不要求 numpy 2**。
+  之前 README 里“Cellpose 4 需要 numpy≥2”的说法不准确，现在三种方法共用一个环境：
+  numpy 1.26.4 + torch 2.8.0+cpu + tensorflow 2.15.1 + cellpose 4.2.1。
+
+## 实测（同一张图 TCGA-2Z-A9J9-01A-01-TS1）
+
+| 方法 | 耗时 | 核数 | Dice | IoU | Precision | Recall |
+|---|---|---|---|---|---|---|
+| StarDist | 13 s | 559 | 0.807829 | 0.677612 | 0.79935 | 0.81649 |
+| SAM | 76 s | 615 | 0.755271 | 0.606775 | 0.661319 | 0.880337 |
+| Cellpose | 59 s | 658 | **0.818278** | **0.692445** | 0.807525 | 0.82932 |
+
+三方法一次跑完：**148 秒**（含 model 加载与三次推理）。
+
+结论：Cellpose 的 Dice/IoU 最高；SAM 召回最高但精度最低（提示点更激进）；
+StarDist 介于两者之间且最快。
+
+## 命令
+
+```powershell
+.venv-stardist\Scripts\python.exe scripts\run_analysis.py `
+  --input TCGA-2Z-A9J9-01A-01-TS1 --out-dir runs/xxx/analysis-1 `
+  --methods stardist,sam,cellpose
+```
+
+任务书已更新：三方法可用性检查 + 这条命令 + 每种方法的时间预期。

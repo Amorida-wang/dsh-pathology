@@ -32,19 +32,22 @@
 
 ## 用户要求多种方法对比时
 
-先检查两件事：
+先检查三件事：
 
-1. `models/sam_vit_b_01ec64.pth` 存在且大于 300 MB；
-2. `.venv-stardist\Scripts\python.exe -c "import torch, segment_anything"` 不报错。
+1. SAM 权重：`models/sam_vit_b_01ec64.pth` 存在且 > 300 MB；
+2. Cellpose 权重：`models/cellpose/cpsam` 存在且 > 1000 MB；
+3. 依赖：`.venv-stardist\Scripts\python.exe -c "import torch, segment_anything, cellpose"` 不报错。
 
-两项都满足，就**只跑这一条命令**（内部会分别跑两种方法并生成对比报告）：
+都满足，就**只跑这一条命令**（内部依次跑三种方法并生成对比报告，约 3 分钟）：
 
 ```
-.venv-stardist\Scripts\python.exe scripts\run_analysis.py --input <样本id> --out-dir runs/<sessionId>/analysis-1 --methods stardist,sam
+.venv-stardist\Scripts\python.exe scripts\run_analysis.py --input <样本id> --out-dir runs/<sessionId>/analysis-1 --methods stardist,sam,cellpose
 ```
 
-任一不满足，就如实说明缺什么（哪个文件、差多少 MB、哪个包），
-**不要只用一种方法冒充对比**。
+若只有部分可用，就跑可用的那几种（例如只有 SAM：`--methods stardist,sam`），
+并在最终回答里**明确说明缺哪个、为什么缺**；不要用单方法冒充对比。
+
+时间预期：StarDist 约 20 秒，SAM 约 90 秒，Cellpose 约 70 秒。
 
 ## 完成后
 

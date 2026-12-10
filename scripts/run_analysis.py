@@ -171,6 +171,11 @@ def run_multi(out: Path, args, methods: list, mask, steps: list, record, started
         add("ourResult", results["sam"]["segment"])
         add("evalOur", results["sam"].get("evaluate"))
         add("measureOur", results["sam"].get("measure"))
+    if "cellpose" in results:
+        params.extend(["--params", "thirdName=Cellpose"])
+        add("thirdResult", results["cellpose"]["segment"])
+        add("evalThird", results["cellpose"].get("evaluate"))
+        add("measureThird", results["cellpose"].get("measure"))
 
     code, dur = run_tool("report", [
         "--input", str(out), "--out-dir", str(out / "report"), *params])
