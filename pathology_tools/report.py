@@ -35,10 +35,94 @@ def _fmt(result: dict | None, keys: tuple[str, ...]) -> str:
     return " / ".join(f"{k}={m.get(k, '—')}" for k in keys)
 
 
+def _single_method(run: common.ToolRun, arguments, analysis_dir: pathlib.Path | None) -> bool:
+    """Render a one-method report by scanning the analysis directory.
+
+    Used when no ``sotaResult``/``ourResult`` params are supplied (the common
+    case for the web pipeline, which runs StarDist only).
+    """
+    def load_tool(name: str) -> dict | None:
+        if analysis_dir is None:
+            return None
+        path = analysis_dir / name / "result.json"
+        if not path.is_file():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    segment = load_tool("segment")
+    if segment is None:
+        return False
+    evaluate = load_tool("evaluate")
+    qc = load_tool("qc")
+    measure = load_tool("measure")
+
+    sample = (segment.get("input") or {}).get("image") or "unknown"
+    resolved = (segment.get("params") or {}).get("resolvedMethod") or {}
+    method = resolved.get("method") or (segment.get("metrics") or {}).get("method") or "StarDist"
+    model = resolved.get("model") or ""
+
+    def metric(source: dict | None, key: str):
+        value = ((source or {}).get("metrics") or {}).get(key)
+        return "—" if value is None else value
+
+    lines = [
+        f"# 分析报告 — {sample}",
+        "",
+        "## 1. 任务与样本",
+        "",
+        f"- 样本：`{sample}`（MoNuSeg 测试集，1000×1000 H&E）",
+        f"- 方法：{method}" + (f"（{model}）" if model else ""),
+        f"- 产物目录：`{analysis_dir}`" if analysis_dir else "- 产物目录：—",
+        "",
+        "## 2. 定量结果",
+        "",
+        "| 方法 | 核数 | 前景占比 | Dice(vs GT) | IoU(vs GT) | Precision(vs GT) | Recall(vs GT) | 面积均值(px) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        f"| {method} | {metric(segment, 'nucleiCount')} | {metric(segment, 'foregroundRatio')} "
+        f"| {metric(evaluate, 'dice')} | {metric(evaluate, 'iou')} "
+        f"| {metric(evaluate, 'precision')} | {metric(evaluate, 'recall')} "
+        f"| {metric(measure, 'areaMean')} |",
+        "",
+        "## 3. 质控",
+        "",
+    ]
+    checks = ((qc or {}).get("metrics") or {}).get("checks") or []
+    passed = bool(((qc or {}).get("metrics") or {}).get("passed"))
+    lines.append(f"- 结论：**{'通过' if passed else '未通过'}**")
+    for item in checks:
+        lines.append(f"- {'✅' if item.get('passed') else '❌'} {item.get('name')}：{item.get('detail')}")
+    lines += [
+        "",
+        "## 4. 口径与限制",
+        "",
+        "> **硬性声明**：GT 是逐实例标注取并集后的二值掩膜，只能算前景级 "
+        "Dice/IoU/Precision/Recall，不能算 AJI/PQ。",
+        "",
+        "- 本轮只运行了单方法，未做 SAM/Cellpose 对比。",
+        "",
+    ]
+    text = "\n".join(lines)
+    run.add_artifact("report", "report.md", content=text)
+    run.metrics["sections"] = sum(1 for line in lines if line.startswith("## "))
+    run.metrics["methods"] = 1
+    return True
+
+
 def handler(run: common.ToolRun, args) -> None:
     p = run.params
     sota = _load(p.get("sotaResult"))
     our = _load(p.get("ourResult"))
+
+    if sota is None and our is None:
+        analysis_dir = None
+        raw_input = getattr(args, "input", None)
+        if raw_input:
+            analysis_dir = pathlib.Path(raw_input)
+            if not analysis_dir.is_absolute():
+                analysis_dir = common.PROJECT_ROOT / analysis_dir
+            analysis_dir = analysis_dir.resolve()
+        if _single_method(run, args, analysis_dir):
+            return
     eval_sota = _load(p.get("evalSota"))
     eval_our = _load(p.get("evalOur"))
     compare = _load(p.get("compareResult"))
