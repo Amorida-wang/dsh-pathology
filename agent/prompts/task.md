@@ -38,16 +38,25 @@
 2. Cellpose 权重：`models/cellpose/cpsam` 存在且 > 1000 MB；
 3. 依赖：`.venv-stardist\Scripts\python.exe -c "import torch, segment_anything, cellpose"` 不报错。
 
-都满足，就**只跑这一条命令**（内部依次跑三种方法并生成对比报告，约 3 分钟）：
+都满足，就**分两步执行**——三方法合计约 150 秒，单条命令容易撞上 shell 超时，
+所以先用 `--detach` 后台启动，再用 `--wait` 轮询：
 
 ```
-.venv-stardist\Scripts\python.exe scripts\run_analysis.py --input <样本id> --out-dir runs/<sessionId>/analysis-1 --methods stardist,sam,cellpose
+# 第 1 步：后台启动，立即返回（打印 {"detached": true, ...}）
+.venv-stardist\Scripts\python.exe scripts\run_analysis.py --input <样本id> --out-dir runs/<sessionId>/analysis-1 --methods stardist,sam,cellpose --detach
+
+# 第 2 步：等待，最多 120 秒；逐条打印各工具耗时
+.venv-stardist\Scripts\python.exe scripts\run_analysis.py --wait --out-dir runs/<sessionId>/analysis-1
 ```
 
-若只有部分可用，就跑可用的那几种（例如只有 SAM：`--methods stardist,sam`），
+- 第 2 步返回 `{"stillRunning": true}` 时，**再调用一次 `--wait`**，直到返回
+  `{"status": "completed"}`；
+- 返回 `{"status": "failed"}` 就如实报告，不要重跑。
+
+若只有部分方法可用，就跑可用的那几种（例如只有 SAM：`--methods stardist,sam`），
 并在最终回答里**明确说明缺哪个、为什么缺**；不要用单方法冒充对比。
 
-时间预期：StarDist 约 20 秒，SAM 约 90 秒，Cellpose 约 70 秒。
+时间预期：StarDist 约 20 秒，SAM 约 80–110 秒，Cellpose 约 60–90 秒。
 
 ## 完成后
 

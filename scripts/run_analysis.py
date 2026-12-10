@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -58,19 +59,76 @@ def run_tool(name: str, argv: list) -> tuple[int, float]:
     return code, time.perf_counter() - started
 
 
+STATUS_FILE = "run-status.json"
+
+
+def write_status(out: Path, **payload) -> None:
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / STATUS_FILE).write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except Exception:  # noqa: BLE001 - status file is best-effort
+        pass
+
+
+def start_detached(out: Path) -> int:
+    """Spawn the same command in a detached process so a shell timeout cannot kill it."""
+    log = out / "run.log"
+    argv = [item for item in sys.argv[1:] if item not in ("--detach",)]
+    cmd = [sys.executable, str(Path(__file__).resolve()), *argv]
+    flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    with log.open("ab") as handle:
+        subprocess.Popen(cmd, cwd=str(ROOT), stdout=handle, stderr=subprocess.STDOUT,
+                         creationflags=flags, close_fds=True)
+    write_status(out, status="running", startedAt=now(), pid="detached")
+    print(json.dumps({"detached": True, "outDir": str(out), "log": str(log)}, ensure_ascii=False))
+    return 0
+
+
+def wait_for(out: Path, timeout: int) -> int:
+    """Poll the status file; exit 2 when the worker is still running."""
+    deadline = time.time() + max(10, timeout)
+    last_steps: list = []
+    while time.time() < deadline:
+        status = json.loads((out / STATUS_FILE).read_text(encoding="utf-8")) if (out / STATUS_FILE).is_file() else {}
+        state = status.get("status")
+        if state in ("completed", "failed"):
+            print(json.dumps(status, ensure_ascii=False))
+            return 0 if state == "completed" else 1
+        steps = status.get("steps") or []
+        if steps and steps != last_steps:
+            for step in steps:
+                print(f"[wait] {step.get('tool')}: {step.get('seconds')}s", flush=True)
+            last_steps = steps
+        time.sleep(2)
+    print(json.dumps({"stillRunning": True, "outDir": str(out)}, ensure_ascii=False))
+    return 2
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="sample id or image path")
+    parser.add_argument("--input", help="sample id or image path (not needed with --wait)")
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--method", default="stardist")
     parser.add_argument("--prob-threshold", default="0.69")
     parser.add_argument("--nms-threshold", default="0.3")
     parser.add_argument("--skip-evaluate", action="store_true")
     parser.add_argument("--methods", help="comma separated, e.g. stardist,sam (comparison mode)")
+    parser.add_argument("--detach", action="store_true", help="start the run in a detached process and exit")
+    parser.add_argument("--wait", action="store_true", help="poll --out-dir/run-status.json and report progress")
+    parser.add_argument("--wait-timeout", type=int, default=120)
     args = parser.parse_args()
 
     out = Path(args.out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
+
+    if not args.wait and not args.input:
+        parser.error("--input is required unless --wait is used")
+
+    if args.wait:
+        return wait_for(out, args.wait_timeout)
+    if args.detach:
+        return start_detached(out)
     meta = sample(args.input) if "/" not in args.input and "\\" not in args.input else None
     mask = str(DATA / meta["mask"]) if meta else None
     started_at = now()
@@ -80,6 +138,7 @@ def main() -> int:
     def record(name: str, code: int, duration: float) -> None:
         steps.append({"tool": name, "code": code, "seconds": round(duration, 2)})
         print(f"[run_analysis] {name}: exit={code} {duration:.1f}s", flush=True)
+        write_status(out, status="running", startedAt=started_at, steps=steps)
 
     methods = [m.strip() for m in (args.methods or "").split(",") if m.strip()]
     if methods:
@@ -204,6 +263,8 @@ def finish(out: Path, steps: list, started_at: str, code: int) -> int:
                 metrics[key] = value
             elif key == "passed":
                 metrics["qcPassed"] = value
+    write_status(out, status="completed" if code == 0 else "failed",
+                 seconds=elapsed, metrics=metrics, steps=steps, finishedAt=now())
     print(json.dumps({"ok": code == 0, "seconds": elapsed, "metrics": metrics,
                       "steps": steps}, ensure_ascii=False))
     return code

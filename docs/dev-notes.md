@@ -173,3 +173,43 @@ StarDist 介于两者之间且最快。
 ```
 
 任务书已更新：三方法可用性检查 + 这条命令 + 每种方法的时间预期。
+---
+
+# 长任务超时修复（12-10 晚）
+
+## 问题
+
+三方法对比约 150 秒，叠加模型加载后接近 SDK 的 shell 超时（约 300 秒）。
+第一次运行就因为超时被中断，agent 自行改为后台进程才跑完——靠运气，不可靠。
+
+## 修法
+
+`run_analysis.py` 新增两种模式：
+
+```powershell
+# 后台启动，立即返回
+python scripts/run_analysis.py --input <id> --out-dir runs/<sid>/analysis-1 --methods stardist,sam,cellpose --detach
+
+# 轮询进度（最多 120 秒，返回 stillRunning 就再调一次）
+python scripts/run_analysis.py --wait --out-dir runs/<sid>/analysis-1
+```
+
+- worker 每完成一步就把 `run-status.json` 写盘（running / completed / failed + steps）；
+- `--wait` 返回码：0=完成，1=失败，2=仍在运行；
+- 任务书已改成“先 detach 再 wait”，agent 不再依赖单条长命令。
+
+## 另一个坑
+
+排查时发现有 6 个 16:32–17:00 之间卡住的 `pip install` 进程仍在跑（累计 800+ 秒 CPU），
+以及一个失败会话遗留的 `run_analysis` 在同时跑三种分割，把 CPU 抢光了。
+以后遇到“跑得异常慢”，先看进程：
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+  Select-Object ProcessId, CreationDate, CommandLine
+```
+
+## 验证
+
+`--detach` + `--wait` 用单方法实测：worker 13 秒完成，wait 逐条打印
+segment/evaluate/qc/measure/report 并返回 completed。
