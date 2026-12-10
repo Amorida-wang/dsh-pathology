@@ -72,13 +72,9 @@ def main() -> int:
     session_id = args.session_id or f"session-{uuid.uuid4().hex[:8]}"
     dsh_home = args.dsh_home or os.environ.get("DSH_HOME") or str(ROOT / ".dsh-home")
 
-    # The packaged runtime unpackages native modules into $HOME/.cache/pkg.
-    # On this machine that path is not writable, so point HOME at the repo.
-    home = Path(os.environ.get("DSH_RUN_HOME") or (ROOT / ".home"))
-    home.mkdir(parents=True, exist_ok=True)
-    os.environ["USERPROFILE"] = str(home)
-    os.environ["HOME"] = str(home)
-    os.environ["XDG_CACHE_HOME"] = str(home / ".cache")
+    from runtime import prepare_environment
+
+    home = prepare_environment()
     os.environ.setdefault("TMP", str(home / "tmp"))
     os.environ.setdefault("TEMP", os.environ["TMP"])
     (home / "tmp").mkdir(parents=True, exist_ok=True)
@@ -98,21 +94,11 @@ def main() -> int:
         print("DEEPSEEK_API_KEY is not set", file=sys.stderr)
         return 2
 
-    from deepseek_harness import DeepSeekHarness
-
-    # The SDK may be injected via PYTHONPATH (base interpreter + venv site-packages).
-    # Drop it before the agent runs tools, or the tool interpreter inherits a
-    # foreign site-packages and crashes on a numpy ABI mismatch.
-    os.environ.pop("PYTHONPATH", None)
+    from runtime import open_harness
 
     started = now()
-    with DeepSeekHarness(
-        provider=args.provider,
-        model=args.model,
-        cwd=str(ROOT),
-        dsh_home=dsh_home,
-        profile=args.profile,
-    ) as harness:
+    with open_harness(args.model, provider=args.provider, profile=args.profile,
+                      dsh_home=dsh_home) as harness:
         result = harness.run(prompt, session_id=session_id)
     finished = now()
 

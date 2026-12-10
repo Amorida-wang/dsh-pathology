@@ -20,6 +20,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from summary import collect_summary
+
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "pathology_tools"
 DATA = ROOT / "data"
@@ -240,44 +242,6 @@ def run_multi(out: Path, args, methods: list, mask, steps: list, record, started
         "--input", str(out), "--out-dir", str(out / "report"), *params])
     record("report", code, dur)
     return finish(out, steps, started_at, code)
-
-def collect_summary(out: Path) -> dict:
-    """Metrics for both layouts: single ``segment/`` or comparison ``segment-*/``."""
-    result: dict = {}
-
-    def read(path: Path) -> dict:
-        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-
-    segments = sorted(out.glob("segment-*/result.json"))
-    if segments:
-        methods = {}
-        for seg_path in segments:
-            name = seg_path.parent.name[len("segment-"):]
-            seg = read(seg_path).get("metrics") or {}
-            ev = read(out / f"evaluate-{name}" / "result.json").get("metrics") or {}
-            methods[name] = {
-                "nucleiCount": seg.get("nucleiCount"),
-                "foregroundRatio": seg.get("foregroundRatio"),
-                "dice": ev.get("dice"),
-                "iou": ev.get("iou"),
-                "precision": ev.get("precision"),
-                "recall": ev.get("recall"),
-            }
-        result["methods"] = methods
-        primary = methods.get("stardist") or next(iter(methods.values()))
-        result.update({key: value for key, value in primary.items() if value is not None})
-    else:
-        seg = read(out / "segment" / "result.json").get("metrics") or {}
-        ev = read(out / "evaluate" / "result.json").get("metrics") or {}
-        for key, value in {**seg, **ev}.items():
-            if key in ("dice", "iou", "precision", "recall", "nucleiCount",
-                       "foregroundRatio", "objectCount", "method"):
-                result[key] = value
-
-    qc = read(out / "qc" / "result.json").get("metrics") or {}
-    result["qcPassed"] = bool(qc.get("passed"))
-    return result
-
 
 def finish(out: Path, steps: list, started_at: str, code: int) -> int:
     elapsed = round(sum(step["seconds"] for step in steps), 2)

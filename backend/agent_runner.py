@@ -22,6 +22,11 @@ from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "runs"
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from summary import collect_summary  # noqa: E402
 TASK_FILE = ROOT / "agent" / "prompts" / "task.md"
 AGENT_TIMEOUT = int(os.environ.get("DSH_AGENT_TIMEOUT", "900"))
 
@@ -85,31 +90,11 @@ def agent_launch(python: Path) -> tuple[list, dict]:
 
 
 def collect_metrics(session_id: str) -> dict:
-    metrics: dict = {}
-    base = RUNS / session_id
-    if not base.is_dir():
-        return metrics
-    for result_path in sorted(base.glob("analysis-*/*/result.json")):
-        try:
-            data = json.loads(result_path.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001 - a broken tool result must not kill the run
-            continue
-        tool = data.get("tool") or result_path.parent.name
-        values = data.get("metrics") or {}
-        if tool == "segment":
-            for key in ("nucleiCount", "foregroundRatio", "method"):
-                if key in values:
-                    metrics[key] = values[key]
-        elif tool == "evaluate":
-            for key in ("dice", "iou", "precision", "recall"):
-                if key in values:
-                    metrics[key] = values[key]
-        elif tool == "qc":
-            metrics["qcPassed"] = bool(values.get("passed"))
-        elif tool == "measure":
-            metrics["objectCount"] = values.get("objectCount")
-    return metrics
-
+    """Metrics for one session, via the shared summary module."""
+    analysis = RUNS / session_id / "analysis-1"
+    if not analysis.is_dir():
+        return {}
+    return collect_summary(analysis)
 
 def write_agent_notes(session_id: str) -> Optional[Path]:
     """Ask the agent to summarise the run into ``analysis-1/agent-notes.md``."""

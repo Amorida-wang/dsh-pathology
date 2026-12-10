@@ -222,3 +222,27 @@ segment/evaluate/qc/measure/report 并返回 completed。
 根因：`--wait` 当时只返回 `qcPassed`，agent 为了拿 Dice 才去读文件。
 现在 `collect_summary()` 会汇总单方法/多方法两种目录布局，
 `--wait` 输出直接带 `metrics.methods`，任务书也禁止批量 Get-Content。
+---
+
+# 架构简并（12-10 晚）
+
+按“四层不变、层内去重”的原则做了四处合并：
+
+| # | 动作 | 效果 |
+|---|---|---|
+| 1 | 删除 `backend/session.py` | 去掉 41 行 raise NotImplementedError 的死代码 |
+| 2 | 新增 `scripts/summary.py` | 唯一的结果汇总函数；`run_analysis`、`agent_runner`、`agent_report` 三处共用，不再各自解释 result.json |
+| 3 | 新增 `agent/runtime.py` | 唯一的运行时启动样板（HOME/DSH_HOME/PYTHONPATH + harness 构造），`run_agent.py` 与 `agent_report.py` 共用 |
+| 4 | `backend/pipeline.py` 改为薄封装 | 不再自己起 5 个子进程，直接调用 `scripts/run_analysis.py`（同一套执行代码、同一种产物布局） |
+
+## 验证
+
+- fast 模式直跑：15 秒，7 个指标齐全，事件流正常（analysis/start → 5×(tool/call+tool/result) → session/end）；
+- `agent_report.py` 实跑：分析段正常生成（三方法对比文字）；
+- `run_agent.py --dry-run`：正常写出提示词。
+
+## 没动的
+
+- 四层边界（用户交互 / Agent 编排 / 算法 / 数据证据）；
+- `report.py`（表格）与 `agent_report.py`（分析文字）并存——来源不同，不能合并；
+- 产物布局统一（原计划的第 5 步）留到界面改完之后再做。

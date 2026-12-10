@@ -18,6 +18,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+for extra in (ROOT / "agent", ROOT / "scripts"):
+    if str(extra) not in sys.path:
+        sys.path.insert(0, str(extra))
+
+from runtime import open_harness  # noqa: E402
+from summary import collect_methods, load_json  # noqa: E402
 
 INSTRUCTION = """你是病理图像分析助手，正在为一次真实运行撰写报告的**分析段落**。
 
@@ -38,42 +44,13 @@ INSTRUCTION = """你是病理图像分析助手，正在为一次真实运行撰
 输出格式：只输出正文 Markdown 段落本身（可含一到两个加粗词）。"""
 
 
-def load(path: Path) -> dict:
-    if not path.is_file():
-        return {}
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return {}
-
-
 def collect(run_dir: Path) -> dict:
-    analysis = load(run_dir / "analysis.json")
-    manifest = load(ROOT / "data" / "manifest.json")
+    analysis = load_json(run_dir / "analysis.json")
+    manifest = load_json(ROOT / "data" / "manifest.json")
 
-    methods: dict = {}
-    for seg_path in sorted(run_dir.glob("segment-*/result.json")):
-        name = seg_path.parent.name[len("segment-"):]
-        methods[name] = {
-            "segment": load(seg_path),
-            "evaluate": load(run_dir / f"evaluate-{name}" / "result.json"),
-            "measure": load(run_dir / f"measure-{name}" / "result.json"),
-        }
-    if not methods and (run_dir / "segment" / "result.json").is_file():
-        methods["default"] = {
-            "segment": load(run_dir / "segment" / "result.json"),
-            "evaluate": load(run_dir / "evaluate" / "result.json"),
-            "measure": load(run_dir / "measure" / "result.json"),
-        }
-    if not methods:
-        for seg_path in sorted(run_dir.glob("*/result.json")):
-            data = load(seg_path)
-            if data.get("tool") == "segment":
-                methods[seg_path.parent.name] = {"segment": data, "evaluate": {}, "measure": {}}
-                break
-
+    methods = collect_methods(run_dir)
     first = next(iter(methods.values()), {})
-    first_segment = first.get("segment", {})
+    first_segment = first.get("segment") or {}
     sample_id = analysis.get("sampleId") or (first_segment.get("input") or {}).get("image")
     sample = next((item for item in manifest.get("samples", []) if item["id"] == sample_id), {})
 
@@ -95,7 +72,7 @@ def collect(run_dir: Path) -> dict:
             "dataset": manifest.get("dataset"),
         },
         "methods": facts_methods,
-        "qc": (load(run_dir / "qc" / "result.json").get("metrics") or {}),
+        "qc": (load_json(run_dir / "qc" / "result.json").get("metrics") or {}),
     }
 
 
@@ -110,7 +87,6 @@ def main() -> int:
     if not run_dir.is_dir():
         print(f"no such run dir: {run_dir}", file=sys.stderr)
         return 2
-
     if not os.environ.get("DEEPSEEK_API_KEY"):
         print("DEEPSEEK_API_KEY is not set", file=sys.stderr)
         return 2
@@ -121,28 +97,9 @@ def main() -> int:
         return 3
 
     prompt = INSTRUCTION.replace("<<<FACTS>>>", json.dumps(facts, ensure_ascii=False, indent=2))
-
-    # The packaged runtime unpacks native modules into $HOME/.cache; keep that
-    # project-local so the run stays self-contained.
-    home = Path(os.environ.get("DSH_RUN_HOME") or (ROOT / ".home"))
-    home.mkdir(parents=True, exist_ok=True)
-    os.environ["USERPROFILE"] = str(home)
-    os.environ["HOME"] = str(home)
-    os.environ["XDG_CACHE_HOME"] = str(home / ".cache")
-    os.environ["DSH_HOME"] = os.environ.get("DSH_AGENT_HOME") or str(ROOT / ".dsh-home")
-
-    from deepseek_harness import DeepSeekHarness
-
-    os.environ.pop("PYTHONPATH", None)
-
     session_id = args.session_id or f"report-{run_dir.parent.name}"
-    with DeepSeekHarness(
-        provider="deepseek-official",
-        model=args.model,
-        cwd=str(ROOT),
-        dsh_home=str(ROOT / ".dsh-home"),
-        profile="sdk-minimal",
-    ) as harness:
+
+    with open_harness(args.model) as harness:
         result = harness.run(prompt, session_id=session_id)
 
     text = (result.final_response or "").strip()
@@ -150,8 +107,7 @@ def main() -> int:
         print("agent returned an empty response", file=sys.stderr)
         return 3
 
-    notes = run_dir / "agent-notes.md"
-    notes.write_text(text + "\n", encoding="utf-8")
+    (run_dir / "agent-notes.md").write_text(text + "\n", encoding="utf-8")
     meta = {
         "schemaVersion": "1.0",
         "generatedAt": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
