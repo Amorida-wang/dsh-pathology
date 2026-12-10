@@ -29,4 +29,11 @@ if (-not (Test-Path $python)) {
 }
 
 Set-Location $root
+
+# open the browser a few seconds after uvicorn starts
+Start-Job -ScriptBlock {
+    Start-Sleep -Seconds 5
+    Start-Process "http://127.0.0.1:8000"
+} | Out-Null
+
 & $python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000

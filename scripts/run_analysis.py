@@ -66,6 +66,7 @@ def main() -> int:
     parser.add_argument("--prob-threshold", default="0.69")
     parser.add_argument("--nms-threshold", default="0.3")
     parser.add_argument("--skip-evaluate", action="store_true")
+    parser.add_argument("--methods", help="comma separated, e.g. stardist,sam (comparison mode)")
     args = parser.parse_args()
 
     out = Path(args.out_dir).resolve()
@@ -79,6 +80,10 @@ def main() -> int:
     def record(name: str, code: int, duration: float) -> None:
         steps.append({"tool": name, "code": code, "seconds": round(duration, 2)})
         print(f"[run_analysis] {name}: exit={code} {duration:.1f}s", flush=True)
+
+    methods = [m.strip() for m in (args.methods or "").split(",") if m.strip()]
+    if methods:
+        return run_multi(out, args, methods, mask, steps, record, started_at)
 
     code, dur = run_tool("segment", [
         "--input", args.input, "--out-dir", str(out / "segment"),
@@ -113,6 +118,64 @@ def main() -> int:
 
     return finish(out, steps, started_at, 0)
 
+
+def run_multi(out: Path, args, methods: list, mask, steps: list, record, started_at: str) -> int:
+    """Run each method into its own sub-directory and build a comparison report."""
+    results: dict = {}
+    for method in methods:
+        seg_dir = out / f"segment-{method}"
+        code, dur = run_tool("segment", [
+            "--input", args.input, "--out-dir", str(seg_dir),
+            "--params", f"method={method}",
+            "--params", f"probThreshold={args.prob_threshold}",
+            "--params", f"nmsThreshold={args.nms_threshold}",
+        ])
+        record(f"segment[{method}]", code, dur)
+        if code != 0:
+            return finish(out, steps, started_at, code)
+
+        binary = seg_dir / "artifacts" / "binary.png"
+        instances = seg_dir / "artifacts" / "instances.png"
+        results[method] = {"segment": seg_dir / "result.json"}
+
+        if mask and not args.skip_evaluate:
+            eval_dir = out / f"evaluate-{method}"
+            code, dur = run_tool("evaluate", [
+                "--input", str(binary), "--mask", mask, "--out-dir", str(eval_dir)])
+            record(f"evaluate[{method}]", code, dur)
+            results[method]["evaluate"] = eval_dir / "result.json"
+
+        measure_dir = out / f"measure-{method}"
+        code, dur = run_tool("measure", [
+            "--input", str(instances), "--out-dir", str(measure_dir)])
+        record(f"measure[{method}]", code, dur)
+        results[method]["measure"] = measure_dir / "result.json"
+
+    first = methods[0]
+    instances = out / f"segment-{first}" / "artifacts" / "instances.png"
+    if mask and instances.is_file():
+        code, dur = run_tool("qc", [
+            "--input", str(instances), "--mask", mask, "--out-dir", str(out / "qc")])
+        record("qc", code, dur)
+
+    params: list = []
+    def add(name: str, path) -> None:
+        if path and Path(path).is_file():
+            params.extend(["--params", f"{name}={path}"])
+
+    if "stardist" in results:
+        add("sotaResult", results["stardist"]["segment"])
+        add("evalSota", results["stardist"].get("evaluate"))
+        add("measureSota", results["stardist"].get("measure"))
+    if "sam" in results:
+        add("ourResult", results["sam"]["segment"])
+        add("evalOur", results["sam"].get("evaluate"))
+        add("measureOur", results["sam"].get("measure"))
+
+    code, dur = run_tool("report", [
+        "--input", str(out), "--out-dir", str(out / "report"), *params])
+    record("report", code, dur)
+    return finish(out, steps, started_at, code)
 
 def finish(out: Path, steps: list, started_at: str, code: int) -> int:
     elapsed = round(sum(step["seconds"] for step in steps), 2)

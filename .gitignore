@@ -33,3 +33,6 @@ Microsoft/
 
 
 !.env.example
+
+# tensorflow autograph scratch files
+__autograph_generated_file*.py

@@ -100,3 +100,42 @@ $env:DSH_AGENT_PYTHON = "C:\Users\20178\Desktop\dsh\little_demo\.venv\Scripts\py
 09:27 那次运行 108 s 后以 `session ended with error` 结束，但工具指标正常
 （dice 0.807829 已落盘）。回退后连续两次运行均正常，判断是模型侧一次偶发失败，
 不是代码问题；若复现，查 `.dsh-home/sessions/*/session.v3.jsonl` 末尾的 error 事件。
+---
+
+# SAM 接入（12-10 下午）
+
+## 状态
+
+- 权重：`models/sam_vit_b_01ec64.pth`（357.7 MB）
+- 依赖（装入 `.venv-stardist`）：torch 2.8.0+cpu、torchvision 0.23、opencv、
+  segment-anything 1.0
+- **关键**：numpy 必须锁 1.26.4。装 torch 会把它升到 2.x，TensorFlow 2.15 /
+  StarDist 立刻崩（`numpy.core.umath failed to import`）。
+
+```powershell
+.venv-stardist\Scripts\python.exe -m pip install --no-deps --force-reinstall "numpy==1.26.4"
+```
+
+## 实测
+
+| 场景 | 耗时 | 结果 |
+|---|---|---|
+| StarDist 单跑 | 17–20 s | Dice 0.807829 / IoU 0.677612 / 559 核 |
+| SAM 单跑 | 88–107 s | Dice 0.755271 / IoU 0.606775 / 615 核 |
+| 两方法对比 | 115 s | 报告两行都有数 |
+
+SAM 的表现：召回更高（0.880 vs 0.816），精度更低（0.661 vs 0.799），
+说明它切得更"满"、边界更松——答辩时可以用这个差异解释“为什么 StarDist 作基线”。
+
+## 新命令
+
+```powershell
+.venv-stardist\Scripts\python.exe scripts\run_analysis.py `
+  --input TCGA-2Z-A9J9-01A-01-TS1 --out-dir runs/xxx/analysis-1 --methods stardist,sam
+```
+
+agent 的任务书已改成：先检查 SAM 权重和依赖，齐全就跑这一条；缺就如实报告。
+
+## 启动体验
+
+`start.cmd` 现在会在服务起来 5 秒后**自动打开浏览器**。
