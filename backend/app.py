@@ -1,7 +1,12 @@
 """FastAPI backend implementing docs/api-contract.md.
 
+Two execution modes for ``POST /api/task``:
+
+- ``mode = "agent"`` (default): a real DSH agent decides which tools to call.
+- ``mode = "fast"``: the deterministic pipeline in ``pipeline.py``.
+
 Run with:
-    python -m uvicorn backend.app:app --reload --port 8000
+    python -m uvicorn backend.app:app --port 8000
 """
 
 from __future__ import annotations
@@ -16,13 +21,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .pipeline import RUNS, SESSIONS, manifest, sample_by_id, start_session
+from . import agent_runner, pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 FRONTEND = ROOT / "frontend"
+RUNS = ROOT / "runs"
 
-app = FastAPI(title="DSH Pathology Agent", version="0.1.0")
+app = FastAPI(title="DSH Pathology Agent", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -31,9 +37,30 @@ app.add_middleware(
 )
 
 
+def manifest() -> dict:
+    return json.loads((DATA / "manifest.json").read_text(encoding="utf-8"))
+
+
+def sample_by_id(sample_id: str) -> dict:
+    for sample in manifest()["samples"]:
+        if sample["id"] == sample_id:
+            return sample
+    raise KeyError(sample_id)
+
+
+def lookup_session(session_id: str) -> Optional[dict]:
+    return agent_runner.SESSIONS.get(session_id) or pipeline.SESSIONS.get(session_id)
+
+
 @app.get("/api/health")
 def health() -> JSONResponse:
-    return JSONResponse({"status": "ok", "samples": len(manifest()["samples"])})
+    python = agent_runner.agent_python()
+    return JSONResponse({
+        "status": "ok",
+        "samples": len(manifest()["samples"]),
+        "agentPython": str(python) if python else None,
+        "apiKey": bool(__import__("os").environ.get("DEEPSEEK_API_KEY")),
+    })
 
 
 @app.get("/api/samples")
@@ -56,6 +83,7 @@ def create_task(payload: dict) -> JSONResponse:
     prompt = (payload or {}).get("prompt", "").strip()
     if not prompt:
         raise HTTPException(status_code=400, detail="EMPTY_PROMPT")
+    mode = (payload or {}).get("mode") or "agent"
     sample_id = payload.get("sampleId")
     if not sample_id:
         try:
@@ -64,13 +92,18 @@ def create_task(payload: dict) -> JSONResponse:
         except Exception:  # noqa: BLE001 - fall back to the first manifest entry
             sample_id = manifest()["samples"][0]["id"]
     session_id = payload.get("sessionId") or "s-%d" % int(time.time() * 1000)
-    start_session(sample_id, session_id)
-    return JSONResponse({"sessionId": session_id, "status": "running"}, status_code=202)
+
+    if mode == "fast":
+        pipeline.start_session(sample_id, session_id)
+    else:
+        agent_runner.start_agent_session(session_id, prompt, str(sample_id))
+    return JSONResponse({"sessionId": session_id, "status": "running", "mode": mode},
+                        status_code=202)
 
 
 @app.get("/api/sessions/{session_id}")
 def session_state(session_id: str) -> JSONResponse:
-    session = SESSIONS.get(session_id)
+    session = lookup_session(session_id)
     if session is None:
         return JSONResponse({"sessionId": session_id, "status": "unknown",
                              "analyses": [], "metrics": {}})
@@ -80,6 +113,7 @@ def session_state(session_id: str) -> JSONResponse:
         "sampleId": session.get("sampleId"),
         "metrics": session.get("metrics", {}),
         "error": session.get("error"),
+        "reportPath": session.get("reportPath"),
         "analyses": [{"id": session.get("analysisId", "analysis-1"),
                       "status": session.get("status")}],
         "events": session.get("events", []),
@@ -91,7 +125,7 @@ def session_events(session_id: str) -> StreamingResponse:
     def stream():
         sent = 0
         while True:
-            session = SESSIONS.get(session_id)
+            session = lookup_session(session_id)
             if session is None:
                 break
             events = session.get("events", [])
@@ -100,9 +134,8 @@ def session_events(session_id: str) -> StreamingResponse:
                 yield "event: %s\ndata: %s\n\n" % (
                     item["event"], json.dumps(item["data"], ensure_ascii=False))
                 sent += 1
-            if session.get("status") in ("completed", "failed"):
-                if sent >= len(events):
-                    break
+            if session.get("status") in ("completed", "failed") and sent >= len(events):
+                break
             time.sleep(0.4)
 
     return StreamingResponse(stream(), media_type="text/event-stream")

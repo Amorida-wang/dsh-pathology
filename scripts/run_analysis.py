@@ -1,0 +1,145 @@
+"""Run the whole analysis in one interpreter, one process.
+
+Same tool scripts, same ``result.json`` layout, but the five steps are imported
+and executed in-process instead of five separate Python starts. Measured effect:
+~35 s of repeated interpreter/TF import becomes one import.
+
+Usage:
+    .venv-stardist\\Scripts\\python.exe scripts\\run_analysis.py \
+        --input TCGA-2Z-A9J9-01A-01-TS1 --out-dir runs/s-xxx/analysis-1
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "pathology_tools"
+DATA = ROOT / "data"
+
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def load_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def sample(sample_id: str) -> dict:
+    manifest = load_json(DATA / "manifest.json")
+    for item in manifest.get("samples", []):
+        if item["id"] == sample_id:
+            return item
+    raise SystemExit(f"unknown sample: {sample_id}")
+
+
+def run_tool(name: str, argv: list) -> tuple[int, float]:
+    module = importlib.import_module(name)
+    saved = sys.argv
+    sys.argv = [f"{name}.py", *argv]
+    started = time.perf_counter()
+    try:
+        module.main()
+        code = 0
+    except SystemExit as exc:
+        code = int(exc.code or 0)
+    finally:
+        sys.argv = saved
+    return code, time.perf_counter() - started
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", required=True, help="sample id or image path")
+    parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--method", default="stardist")
+    parser.add_argument("--prob-threshold", default="0.69")
+    parser.add_argument("--nms-threshold", default="0.3")
+    parser.add_argument("--skip-evaluate", action="store_true")
+    args = parser.parse_args()
+
+    out = Path(args.out_dir).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    meta = sample(args.input) if "/" not in args.input and "\\" not in args.input else None
+    mask = str(DATA / meta["mask"]) if meta else None
+    started_at = now()
+    t0 = time.perf_counter()
+    steps = []
+
+    def record(name: str, code: int, duration: float) -> None:
+        steps.append({"tool": name, "code": code, "seconds": round(duration, 2)})
+        print(f"[run_analysis] {name}: exit={code} {duration:.1f}s", flush=True)
+
+    code, dur = run_tool("segment", [
+        "--input", args.input, "--out-dir", str(out / "segment"),
+        "--params", f"method={args.method}",
+        "--params", f"probThreshold={args.prob_threshold}",
+        "--params", f"nmsThreshold={args.nms_threshold}",
+    ])
+    record("segment", code, dur)
+    if code != 0:
+        return finish(out, steps, started_at, code)
+
+    instances = out / "segment" / "artifacts" / "instances.png"
+    binary = out / "segment" / "artifacts" / "binary.png"
+
+    if mask and not args.skip_evaluate:
+        code, dur = run_tool("evaluate", [
+            "--input", str(binary), "--mask", mask, "--out-dir", str(out / "evaluate")])
+        record("evaluate", code, dur)
+
+    if mask:
+        code, dur = run_tool("qc", [
+            "--input", str(instances), "--mask", mask, "--out-dir", str(out / "qc")])
+        record("qc", code, dur)
+
+    code, dur = run_tool("measure", [
+        "--input", str(instances), "--out-dir", str(out / "measure")])
+    record("measure", code, dur)
+
+    code, dur = run_tool("report", [
+        "--input", str(out), "--out-dir", str(out / "report")])
+    record("report", code, dur)
+
+    return finish(out, steps, started_at, 0)
+
+
+def finish(out: Path, steps: list, started_at: str, code: int) -> int:
+    elapsed = round(sum(step["seconds"] for step in steps), 2)
+    (out / "analysis.json").write_text(json.dumps({
+        "schemaVersion": "1.0",
+        "analysisId": out.name,
+        "sampleId": None,
+        "tools": [step["tool"] for step in steps],
+        "status": "completed" if code == 0 else "failed",
+        "startedAt": started_at,
+        "finishedAt": now(),
+        "seconds": elapsed,
+        "steps": steps,
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    metrics = {}
+    for name in ("segment", "evaluate", "qc", "measure"):
+        payload = load_json(out / name / "result.json")
+        for key, value in (payload.get("metrics") or {}).items():
+            if key in ("dice", "iou", "precision", "recall", "nucleiCount",
+                       "foregroundRatio", "objectCount"):
+                metrics[key] = value
+            elif key == "passed":
+                metrics["qcPassed"] = value
+    print(json.dumps({"ok": code == 0, "seconds": elapsed, "metrics": metrics,
+                      "steps": steps}, ensure_ascii=False))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

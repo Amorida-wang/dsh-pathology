@@ -100,6 +100,11 @@ def main() -> int:
 
     from deepseek_harness import DeepSeekHarness
 
+    # The SDK may be injected via PYTHONPATH (base interpreter + venv site-packages).
+    # Drop it before the agent runs tools, or the tool interpreter inherits a
+    # foreign site-packages and crashes on a numpy ABI mismatch.
+    os.environ.pop("PYTHONPATH", None)
+
     started = now()
     with DeepSeekHarness(
         provider=args.provider,

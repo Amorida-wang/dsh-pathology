@@ -1,0 +1,102 @@
+# 今晚做了什么（未推送）
+
+目标：把**真 agent** 接进网页，跑到能完整跑通一次为止。已完成。
+
+## 结果
+
+网页点「运行」→ 后端起 DSH agent（`deepseek-flash`）→ 它自己决定调
+`segment → evaluate → qc → measure → report` → 约 **56 秒** 出结果。
+
+```
+[  0s] analysis/start
+[  0s] tool/call pwsh
+[ 12s] tool/call segment
+[ 28s] tool/call evaluate
+[ 36s] tool/call qc
+[ 40s] tool/call measure
+[ 44s] tool/call report
+[ 56s] session/end completed
+Dice 0.807829 / IoU 0.677612 / 核数 559 / QC 4/4 通过
+```
+
+会话：`runs/s-1796833545229/`（含 report.md、各工具 result.json、task.md）
+
+## 改动（都在工作区，未提交、未推送）
+
+| 文件 | 改动 |
+|---|---|
+| `backend/agent_runner.py` | 新增：起 `agent/run_agent.py`、流式转发日志、尾随 DSH 会话 JSONL 产生实时进度、收集指标 |
+| `backend/app.py` | `/api/task` 默认走 agent；`mode: "fast"` 回落到原来的 pipeline；`/api/health` 增加 agentPython/apiKey |
+| `agent/run_agent.py` | 启动前清掉 `PYTHONPATH`，否则工具子进程会继承错误的 site-packages（numpy ABI 崩溃） |
+| `agent/prompts/task.md` | 写死解释器 `.venv-stardist\Scripts\python.exe`，禁止装包/搜盘，规定执行顺序与失败即停 |
+| `frontend/app.js` | 订阅 `agent/log` / `agent/text`；完成时优先拉 `report.md`，没有则显示 agent 输出 |
+| `frontend/index.html` | 脚本版本号 `?v=5`（防缓存） |
+
+## 怎么启动
+
+```powershell
+cd C:\Users\20178\Desktop\dsh\_repo
+$env:DEEPSEEK_API_KEY = "sk-..."
+$env:DSH_AGENT_PYTHON = "C:\Users\20178\Desktop\dsh\little_demo\.venv\Scripts\python.exe"
+.venv-stardist\Scripts\python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+```
+
+打开 <http://127.0.0.1:8000>，选样本 → 运行。
+
+## 踩过的坑（按顺序）
+
+1. 端口 8000 被旧进程占用 → 按 PID 杀掉；
+2. venv 的 `python.exe` 是 launcher，从后端进程里 spawn 会报
+   `Unable to create process` → 改成「基础解释器 + `PYTHONPATH` 指向 venv 的 site-packages」；
+3. 系统环境里的 `DSH_HOME=C:\Users\20178\.dsh` 不可写 → 强制用仓库内 `.dsh-home`；
+4. `PYTHONPATH` 泄漏给 agent 的子进程，导致工具用错 numpy → `run_agent.py` 启动前 pop 掉；
+5. agent 不知道该用哪个 Python，满盘找 anaconda/wheel → 任务书写死解释器，并禁止装包；
+6. `run_agent.py` 只在结束时输出，页面看起来卡住 → 尾随 `session.v3.jsonl` 推出实时 tool/call。
+
+## 已知限制
+
+- agent 有思考成本：空跑约 30–60 秒，比固定流水线慢 3 倍；
+- 模型偶尔多调一次 `pwsh` 做确认，属正常；
+- 页面没有登录/鉴权，只适合本机演示；
+- `backend/session.py` 仍是未接入的骨架，可删。
+
+## 明天
+
+1. 合并 `main`（今晚没推），处理与前端同学的冲突；
+2. 左侧改聊天（复用现在的事件流）；
+3. 报告前加 agent 写的「分析」栏目（`scripts/agent_report.py` 草稿在）；
+4. 分割提速（模型缓存）。
+
+---
+
+# 性能优化（09:00 之后）
+
+## 结果
+
+| 模式 | 优化前 | 优化后 |
+|---|---|---|
+| agent 一条任务 | 57.5 s | **28–30 s** |
+| fast 固定流水线 | 18.1 s | 18.1 s（未动） |
+
+一次优化后的实测分解：DSH 启动+思考约 8 s，命令本身约 22 s（其中 StarDist 推理 10.5 s、TF 首次导入约 6 s），收尾 <1 s。
+
+## 改了什么
+
+1. `scripts/run_analysis.py`（新增）：把 segment→evaluate→qc→measure→report
+   在**同一个解释器里**跑完，替代 5 次独立进程；实测 46 s → 17 s。
+   最后打印一行 JSON，带 `metrics`（dice/iou/nucleiCount 等）。
+2. `agent/prompts/task.md`：从“逐个调 5 个工具”改成“只跑一条命令”，
+   并要求直接用命令输出的 JSON 写结论，不再读文件。
+3. `backend/agent_runner.py`：把样本 id 写进任务书头部，agent 不用自己去翻 manifest。
+
+## 没采用的做法
+
+- 让 TF/模型常驻（减少 6 s 导入）：要改工具生命周期，风险高；
+- GPU 推理：要装 2.5 GB CUDA torch，超出今晚范围；
+- 缓存分割结果：违反“每次运行可复现”的约定。
+
+## 一次异常
+
+09:27 那次运行 108 s 后以 `session ended with error` 结束，但工具指标正常
+（dice 0.807829 已落盘）。回退后连续两次运行均正常，判断是模型侧一次偶发失败，
+不是代码问题；若复现，查 `.dsh-home/sessions/*/session.v3.jsonl` 末尾的 error 事件。

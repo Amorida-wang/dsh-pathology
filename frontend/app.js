@@ -17,6 +17,7 @@ const els = {
 let currentSample = null;
 let sessionId = null;
 let pollTimer = null;
+let lastAgentText = '';
 
 function log(message) {
   const item = document.createElement("li");
@@ -163,9 +164,11 @@ async function loadReport(id) {
       return;
     }
     els.report.innerHTML = renderMarkdown(await response.text());
+    return true;
   } catch (error) {
     els.report.textContent = "报告读取失败: " + error.message;
   }
+  return false;
 }
 
 async function refreshSession() {
@@ -176,7 +179,10 @@ async function refreshSession() {
     stopPolling();
     setStatus("已完成", "done");
     log("分析完成");
-    await loadReport(sessionId);
+    const hasReport = await loadReport(sessionId);
+    if (!hasReport) {
+      els.report.textContent = lastAgentText || "完成，但没有生成 report.md";
+    }
   } else if (data.status === "failed") {
     stopPolling();
     setStatus("失败", "");
@@ -196,6 +202,14 @@ function subscribe(id) {
     const suffix = data.ok ? `${data.durationMs} ms` : "失败";
     log(`${data.tool} 完成 (${suffix})`);
     if (data.metrics) renderMetrics(data.metrics);
+  });
+  source.addEventListener("agent/log", (event) => {
+    const data = JSON.parse(event.data);
+    log(data.line);
+  });
+  source.addEventListener("agent/text", (event) => {
+    const data = JSON.parse(event.data);
+    lastAgentText = data.text || "";
   });
   source.addEventListener("session/end", () => {
     refreshSession().catch(() => {});
